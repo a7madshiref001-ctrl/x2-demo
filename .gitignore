@@ -1,0 +1,5 @@
+assets/img/raw/
+tools/
+.claude/
+*.pyc
+__pycache__/

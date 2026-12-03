@@ -1,0 +1,259 @@
+/* X2 coach app — today, clients, programs, me */
+(() => {
+'use strict';
+const N = window.N, R = N.R, ST = N.store, h = N.h, ic = N.icon;
+const S = () => ST.S;
+const root = document.getElementById('cp');
+const SK = 'x2.coach';
+let tab = 'today';
+
+/* the staff lock screen becomes the coach sign-in */
+N.lockScreen = pre => login(pre);
+N.shell = () => { };
+N.render = () => { if (N.me && !N.locked && N.$('#cv')) draw(); };
+N.home = () => '#';
+
+const myPacks = (all) => S().subs.filter(x => x.k === 'pt' && x.coach === N.me.id && (all || (x.st === 'ok' && x.e >= N.addD(N.today(), -14))));
+const myClients = () => { const seen = new Map(); myPacks().forEach(p => { const m = R.mem(p.m); if (m && !seen.has(m.id)) seen.set(m.id, { m, pack: p }); }); return [...seen.values()]; };
+const saveSess = () => { try { sessionStorage.setItem(SK, JSON.stringify({ u: N.me.id, t: Date.now() })); } catch (e) { } };
+
+/* ---------- sign in ---------- */
+const login = pre => {
+  N.locked = true;
+  const coaches = S().users.filter(u => u.on && u.role === 'coach');
+  let sel = pre && pre.role === 'coach' ? pre : null, pad;
+  N.set(root, h`<div class="mp-login"><div class="mp-hero"><img src="assets/img/ph/coach.webp" alt=""><div class="mp-hero-t"><img src="assets/img/x2-mark.png" alt=""><div><b>Coach</b><span>${S().gym.name} · تطبيق الكباتن</span></div></div></div>
+    <div class="mp-card col" style="gap:14px"><div><div style="font:400 32px var(--fd)">Sign in</div><div class="mut">اختار اسمك واكتب الـ PIN</div></div>
+      ${['m', 'f'].map(fl => h`<div class="lbl">${N.flp(fl)}</div><div class="chips">${coaches.filter(c => c.fl === fl).map(c => h`<button class="chip ${sel && sel.id === c.id ? 'on' : ''}" data-u="${c.id}">${N.av(c, 's')}${c.name}</button>`)}</div>`)}
+      <div data-box ${sel ? '' : N.raw('hidden')}><div class="mut small" style="text-align:center;min-height:20px" data-msg>${sel ? 'PIN ' + R.uname(sel.id) : ''}</div><div data-pad></div></div>
+      <div class="tiny mut">PIN التجربة: كابتن عمر 6001 · كابتنة سلمى 6006</div></div>
+    <div class="mp-foot"><span class="demo-tag">DEMO</span> Built by ATHR</div></div>`);
+  const box = root.querySelector('[data-box]'), msg = root.querySelector('[data-msg]');
+  root.onclick = e => { const b = e.target.closest('[data-u]'); if (!b) return; sel = R.user(b.dataset.u); N.$$('[data-u]', root).forEach(x => x.classList.toggle('on', x === b)); box.hidden = false; msg.textContent = 'PIN ' + R.uname(sel.id); msg.style.color = ''; pad.reset(); box.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  pad = N.pinPad(root.querySelector('[data-pad]'), {
+    done: async pin => {
+      if (!sel) return pad.fail();
+      const r = await N.verifyPin(sel, pin, 'تطبيق الكباتن');
+      if (!r.ok) { msg.textContent = r.err; msg.style.color = 'var(--bad)'; return pad.fail(); }
+      pad.ok(); pad.off();
+      N.me = sel; N.branchId = sel.b || 'b1'; N.locked = false; saveSess();
+      N.tx(s => { s.logins.push({ at: N.now(), u: sel.id, ok: true, dev: 'Coach app' }); N.audit.add(s, pre && pre.id === sel.id ? 'unlock' : 'login', 'user', sel.id, R.uname(sel.id) + ' · تطبيق الكباتن'); });
+      setTimeout(app, 250);
+    }
+  });
+};
+
+/* ---------- shell ---------- */
+const app = () => {
+  N.set(root, h`<div class="mp"><header class="mp-top"><img src="assets/img/x2-mark.png" alt=""><div class="grow"><b>${R.uname(N.me.id)}</b><div class="tiny mut">${N.me.sp} · ${R.floor(N.me.fl).ar}</div></div><button class="btn ghost icon" data-lock aria-label="اقفل">${ic('lock')}</button>${N.av(N.me, 's')}</header><main id="cv"></main>
+    <nav class="mp-tabs">${[['today', 'calendar', 'النهارده'], ['clients', 'users', 'عملائي'], ['programs', 'list', 'البرامج'], ['me', 'user', 'أنا']].map(t => h`<button data-t="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${ic(t[1])}<span>${t[2]}</span></button>`)}</nav></div>`);
+  root.onclick = e => {
+    const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; N.$$('.mp-tabs button').forEach(x => x.classList.toggle('on', x === b)); draw(); scrollTo({ top: 0 }); return; }
+    if (e.target.closest('[data-lock]')) { N.tx(s => N.audit.add(s, 'lock', 'user', N.me.id, R.uname(N.me.id))); login(N.me); }
+  };
+  draw();
+};
+const draw = () => {
+  const v = N.$('#cv'); if (!v) return;
+  v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter');
+  ({ today, clients, programs, me })[tab](v);
+  N.count(v); N.animRings(v);
+};
+
+/* ---------- today ---------- */
+const today = v => {
+  const dk = N.today(), now = N.now();
+  const pts = S().pt.filter(x => x.coach === N.me.id && N.today(x.at) === dk).sort(N.by('at'));
+  const cls = R.slotsOn(dk, N.me.b).filter(x => x.sl.coach === N.me.id && !x.cx);
+  const items = [...pts.map(x => ({ t: x.at, k: 'pt', x })), ...cls.map(x => ({ t: x.start, k: 'cls', x }))].sort(N.by('t'));
+  const next = items.find(i => (i.k === 'pt' ? i.x.st === 'plan' : true) && i.t + 50 * N.MIN > now);
+  const hr = new Date().getHours();
+  N.set(v, h`<div class="mp-hi"><div><div class="mut small">${hr < 12 ? 'صباح الخير' : 'مسا الخير'}</div><h1>${R.uname(N.me.id)}</h1></div>${N.flp(N.me.fl, true)}</div>
+    <div class="grid g3" style="gap:8px">${[[pts.length, 'برايفت النهارده'], [cls.length, 'كلاسات'], [myClients().length, 'عميل']].map(x => h`<div class="card pad" style="text-align:center"><div class="num xb" style="font-size:26px" data-count="${x[0]}">${x[0]}</div><div class="tiny mut">${x[1]}</div></div>`)}</div>
+    ${next ? h`<section class="mp-pass rise" style="margin-top:12px"><div class="tiny" style="opacity:.7;font-family:CG;font-weight:700">UP NEXT</div><div class="row" style="margin-top:6px"><div class="grow"><b style="font-size:22px">${next.k === 'pt' ? R.mem(next.x.m).name : next.x.cls.ar}</b><div class="small" style="opacity:.8">${N.ft(next.t)} · ${next.t > now ? 'بعد ' + N.mins(Math.round((next.t - now) / N.MIN)) : 'دلوقتي'}</div></div>${next.k === 'pt' ? N.av(R.mem(next.x.m), 'm') : h`<span class="num" style="font:800 26px CG">${next.x.in.length}/${next.x.sl.cap}</span>`}</div></section>` : ''}
+    <div class="sec-t">TODAY · جدولك</div>
+    <div class="card">${items.length ? items.map(i => i.k === 'pt' ? ptRow(i.x) : clsRow(i.x)) : N.empty('calendar', 'مفيش حاجة النهارده', 'استريح يا كابتن')}</div>`);
+  v.onclick = async e => {
+    const d = e.target.closest('[data-done]'); if (d) { const x = S().pt.find(y => y.id === d.dataset.done); R.ptDone(x, true); N.toast('الحصة اتسجلت لـ ' + R.mem(x.m).name.split(' ')[0], 'ok'); draw(); offerNext(x); return; }
+    const n = e.target.closest('[data-nos]'); if (n) { R.ptDone({ id: n.dataset.nos }, false); N.toast('اتسجل غياب', 'warn'); draw(); return; }
+    const c = e.target.closest('[data-cls]'); if (c) { roster(R.slotsOn(N.today(), N.me.b).find(x => x.sl.id === c.dataset.cls)); return; }
+    const o = e.target.closest('[data-client]'); if (o) clientSheet(R.mem(o.dataset.client));
+  };
+};
+const ptRow = x => {
+  const m = R.mem(x.m), pk = R.ix().sub.get(x.sub); const soon = x.at - 20 * N.MIN < N.now();
+  return h`<div class="li">${N.av(m, 's')}<div class="grow" style="min-width:0"><div class="t1 ell click" data-client="${m.id}">${m.name}</div><div class="t2">${N.ft(x.at)} · برايفت${pk ? ' · فاضل ' + (pk.n - pk.u) : ''}${m.med ? ' · ' + m.med : ''}</div></div>
+    ${x.st === 'plan' ? (soon ? h`<button class="btn sm ok" data-done="${x.id}">اتعملت</button><button class="btn sm" data-nos="${x.id}">ماجاش</button>` : h`<span class="pill ac">${N.ft(x.at)}</span>`) : N.pill(x.st === 'done' ? 'ok' : 'bad', x.st === 'done' ? 'اتعملت' : 'ماجاش')}</div>`;
+};
+const clsRow = x => h`<button class="li click" style="width:100%;text-align:start" data-cls="${x.sl.id}"><span class="av s sq" style="background:${x.cls.color}">${ic('zap', 's')}</span><div class="grow"><div class="t1">${x.cls.ar} · ${N.fmin(x.sl.tm)}</div><div class="t2">${x.sl.room} · ${x.in.length}/${x.sl.cap}${x.wait.length ? ' · ' + x.wait.length + ' انتظار' : ''}</div></div>${ic('chev', 's')}</button>`;
+const offerNext = async x => {
+  const pk = R.ix().sub.get(x.sub); if (!pk || pk.n - pk.u <= 0) return;
+  const def = new Date(x.at + 2 * N.DAY); const v0 = N.dk(def.getTime()) + 'T' + N.p2(def.getHours()) + ':' + N.p2(def.getMinutes());
+  const v = await N.ask({ title: 'Next session', text: 'فاضل ' + N.sess(pk.n - pk.u) + '. تحجز الجاية دلوقتي؟', label: 'الميعاد', type: 'datetime-local', value: v0, ok: 'احجز', required: false });
+  if (!v) return; const t = new Date(v).getTime();
+  if (S().pt.some(y => y.coach === N.me.id && y.st === 'plan' && Math.abs(y.at - t) < 55 * N.MIN)) return N.toast('عندك حصة تانية في الوقت ده', 'bad');
+  R.ptBook(pk, t); N.toast('اتحجزت ' + N.fdt(t), 'ok'); draw();
+};
+const roster = inst => {
+  if (!inst) return;
+  const sh = N.sheet({ title: inst.cls.en, ar: inst.cls.ar + ' · ' + N.fmin(inst.sl.tm) + ' · ' + inst.sl.room, icon: 'zap' });
+  const paint = () => {
+    inst = R.slotsOn(inst.d, N.me.b).find(x => x.sl.id === inst.sl.id);
+    const started = inst.start - 15 * N.MIN < N.now();
+    sh.set(h`<div class="row"><b class="grow">${inst.in.length} من ${inst.sl.cap}</b>${inst.wait.length ? N.pill('warn', inst.wait.length + ' انتظار') : ''}</div>
+      <div class="card" style="margin-top:12px">${inst.all.filter(b => b.st !== 'cxl').map(b => { const m = R.mem(b.m); return h`<div class="li">${N.av(m, 's')}<div class="grow t1">${m.name}</div>${b.st === 'in' && started ? h`<button class="btn sm ok" data-came="${b.id}">حضر</button><button class="btn sm" data-no="${b.id}">ماجاش</button>` : N.pill({ in: 'ac', wait: 'warn', came: 'ok', no: 'bad', late: 'bad' }[b.st], { in: 'محجوز', wait: 'انتظار', came: 'حضر', no: 'ماجاش', late: 'لغى متأخر' }[b.st])}</div>`; })}</div>
+      ${!started ? h`<div class="hint" style="margin-top:8px">التحضير بيتفتح قبل الكلاس بربع ساعة</div>` : ''}`, h`<span class="sp"></span><button class="btn" data-x2>تمام</button>`);
+    sh.foot.querySelector('[data-x2]').onclick = () => sh.close();
+  };
+  sh.body.onclick = e => { const c = e.target.closest('[data-came]'); if (c) { R.mark({ id: c.dataset.came }, true); paint(); } const n = e.target.closest('[data-no]'); if (n) { R.mark({ id: n.dataset.no }, false); paint(); } };
+  paint();
+};
+
+/* ---------- clients ---------- */
+const clients = v => {
+  let q = '';
+  const paint = () => {
+    const list = myClients().filter(x => !q || x.m.name.includes(q) || String(x.m.no).includes(q));
+    N.set(v.querySelector('#cl'), list.length ? list.map(({ m, pack }) => { const left = pack.n - pack.u; const li = R.lastIn(m); return h`<button class="card li click" style="width:100%;text-align:start;margin-bottom:8px;border-radius:16px" data-client="${m.id}">${N.av(m, 'm')}<div class="grow" style="min-width:0"><div class="t1">${m.name}</div><div class="t2">${m.goal || ''} · ${li ? 'آخر مرة ' + N.ago(li.t) : 'مجاش لسه'}</div><div class="bar ${left <= 2 ? 'warn' : 'ac'}" style="margin-top:6px;height:6px"><i style="width:${pack.u / pack.n * 100}%"></i></div></div><div style="text-align:center"><b class="num" style="font-size:20px">${left}</b><div class="tiny mut">فاضل</div></div></button>`; }) : N.empty('users', 'مفيش عملاء', 'لما حد يشترك برايفت معاك هيظهر هنا'));
+  };
+  N.set(v, h`<h2 class="mp-h">Clients <small>عملائي</small></h2><div class="inp-ic" style="margin-bottom:12px">${ic('search', 's')}<input class="inp" placeholder="دوّر باسم أو رقم" data-live="1"></div><div id="cl"></div>`);
+  v.querySelector('input').oninput = e => { q = e.target.value.trim(); paint(); };
+  v.onclick = e => { const c = e.target.closest('[data-client]'); if (c) clientSheet(R.mem(c.dataset.client)); };
+  paint();
+};
+const clientSheet = m => {
+  if (!m) return;
+  if (R.private(m)) return N.toast('ملف العضوة ده لكابتنات السيدات بس', 'warn');
+  const pack = myPacks(true).filter(p => p.m === m.id).sort(N.by('s')).pop();
+  if (!pack) return N.toast('العضو ده مش من عملائك', 'warn');
+  let t = 'prog';
+  const sh = N.sheet({ title: m.name, ar: (m.goal || '') + (m.dob ? ' · ' + N.age(m.dob) + ' سنة' : '') + ' · #' + m.no, wide: true });
+  const paint = () => {
+    const prog = S().progs.filter(x => x.m === m.id).pop();
+    const ms = S().meas.filter(x => x.m === m.id).sort(N.by('at'));
+    const logs = (S().wlogs || []).filter(x => x.m === m.id).sort(N.by('at', -1));
+    const d30 = R.visitsSince(m, N.bdStart() - 30 * N.DAY);
+    sh.set(h`<div class="row">${N.av(m, 'l')}<div class="grow"><div class="row w" style="gap:6px">${N.stp(R.status(m))}<span class="tag">${R.plan(pack.p).ar} · ${pack.u}/${pack.n}</span></div><div class="small mut2" style="margin-top:6px">${d30} زيارة في 30 يوم · ${N.mph(m.ph)}</div></div><a class="btn sm" href="${N.wa(m.ph, 'أهلاً يا ' + m.name.split(' ')[0] + '، معاك ' + R.uname(N.me.id) + ' من ' + S().gym.name + '. ')}" target="_blank" rel="noopener">${ic('wa', 's')}</a></div>
+      ${m.med ? h`<div class="banner warn" style="margin:12px 0 0">${ic('heart')}<span><b>ملاحظة طبية:</b> ${m.med}</span></div>` : ''}
+      <div class="seg" data-tab style="margin-top:14px"><span class="pill"></span>${[['prog', 'البرنامج'], ['body', 'القياسات'], ['log', 'التمارين اللي اتسجلت'], ['notes', 'ملاحظات']].map(x => h`<button data-v="${x[0]}" class="${t === x[0] ? 'on' : ''}">${x[1]}</button>`)}</div>
+      <div style="margin-top:14px">${t === 'prog' ? (prog ? h`<div class="row"><b class="grow">${prog.name}</b><button class="btn sm" data-chg>${ic('edit', 's')} غيّر</button></div>${prog.days.map(d => h`<div class="card pad" style="margin-top:10px"><div class="lbl" style="margin-bottom:6px">${d.n}</div>${d.ex.map(x => h`<div class="row small" style="padding:5px 0;border-bottom:1px dashed var(--line)"><span class="grow">${x[0]}</span><span class="num mut2">${x[1]} × ${x[2]}</span></div>`)}</div>`)}` : h`<div class="empty">${ic('list')}<b>مفيش برنامج لسه</b><button class="btn pri" data-chg>اعمله برنامج</button></div>`)
+        : t === 'body' ? h`<div class="row"><b class="grow">${ms.length ? 'آخر وزن ' + ms[ms.length - 1].w + ' كجم' : 'مفيش قياسات'}</b><button class="btn sm pri" data-meas>${ic('plus', 's')} قياس</button></div>${ms.length > 1 ? N.chart.line(ms.map(x => ({ l: N.fd(x.at).split(' ').slice(0, 2).join(' '), y: x.w })), { h: 160, labels: 4 }) : ''}${ms.slice().reverse().slice(0, 6).map(x => h`<div class="li" style="padding:8px 0"><span class="grow small">${N.fd(x.at)}</span><span class="num small">${x.w} كجم${x.fat ? ' · ' + x.fat + '%' : ''}${x.waist ? ' · وسط ' + x.waist : ''}</span></div>`)}`
+        : t === 'log' ? (logs.length ? logs.slice(0, 8).map(l => h`<div class="card pad" style="margin-bottom:8px"><div class="row"><b class="grow">${(prog && prog.days[l.day] || { n: 'تمرين' }).n}</b><span class="tiny mut">${N.fdt(l.at)} · ${l.by === 'coach' ? 'مع الكابتن' : 'سجّله لوحده'}</span></div>${l.ex.map(e => h`<div class="row small" style="padding:4px 0"><span class="grow">${e.n}</span><span class="num mut2">${e.sets.filter(s => s.ok).map(s => (s.w ? s.w + '×' : '') + s.r).join('  ')}</span></div>`)}</div>`) : N.empty('list', 'لسه مسجلش تمارين', 'العضو بيسجل من أبلكيشن X2 وبيظهر هنا'))
+        : h`<div class="tl">${(m.notes || []).filter(n => R.user(n.u) && R.user(n.u).role === 'coach').slice().reverse().map(n => h`<div class="ti"><b>${n.t}</b><div class="small mut">${R.uname(n.u)} · ${N.fdt(n.at)}</div></div>`)}</div><div class="row" style="margin-top:8px"><input class="inp" data-note placeholder="ملاحظة عن التمرين أو الأكل"><button class="btn" data-addn>ضيف</button></div>`}</div>`,
+      h`<button class="btn" data-book>${ic('calendar', 's')} احجز حصة</button><span class="sp"></span><button class="btn pri" data-x2>تمام</button>`);
+    N.seg(sh.body.querySelector('[data-tab]'), x => { t = x; paint(); });
+    sh.foot.querySelector('[data-x2]').onclick = () => sh.close();
+    sh.foot.querySelector('[data-book]').onclick = async () => { const v = await N.ask({ title: 'Book session', label: 'الميعاد', type: 'datetime-local', value: N.dk(N.now() + N.DAY) + 'T19:00' }); if (!v) return; const tt = new Date(v).getTime(); if (!tt || tt < N.now()) return N.toast('الميعاد لازم يكون جاي', 'bad'); if (pack.n - pack.u <= 0) return N.toast('الباقة خلصت. العضو محتاج يجدد', 'warn'); R.ptBook(pack, tt); N.toast('اتحجزت ' + N.fdt(tt), 'ok'); };
+  };
+  sh.body.onclick = async e => {
+    if (e.target.closest('[data-chg]')) return pickProgram(m, () => paint());
+    if (e.target.closest('[data-meas]')) return meas(m, paint);
+    if (e.target.closest('[data-addn]')) { const i = sh.body.querySelector('[data-note]'); const v = i.value.trim(); if (!v) return; R.note(m, v); paint(); }
+  };
+  paint();
+};
+const meas = (m, done) => {
+  const md = N.modal({ body: h`<h3>Measurement</h3><div class="mut small">${m.name}</div><form class="fgrid" style="margin-top:12px"><div class="field"><label>الوزن كجم</label><input class="inp num" name="w" inputmode="decimal"></div><div class="field"><label>الدهون %</label><input class="inp num" name="fat" inputmode="decimal"></div><div class="field"><label>العضلات كجم</label><input class="inp num" name="mus" inputmode="decimal"></div><div class="field"><label>الوسط سم</label><input class="inp num" name="waist" inputmode="decimal"></div></form><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" data-n>إلغاء</button><button class="btn pri" data-y>حفظ</button></div>` });
+  md.body.querySelector('[data-n]').onclick = () => md.close();
+  md.body.querySelector('[data-y]').onclick = () => { const f = md.body.querySelector('form'); const w = +f.w.value; if (!w || w < 25 || w > 300) return N.toast('الوزن مش منطقي', 'bad'); N.tx(s => { s.meas.push({ id: N.uid('q'), m: m.id, at: N.now(), w, fat: +f.fat.value || null, mus: +f.mus.value || null, waist: +f.waist.value || null, by: N.me.id }); N.audit.add(s, 'meas.add', 'member', m.id, m.name + ' · ' + w + ' كجم'); }); md.close(); N.toast('القياس اتسجل', 'ok'); done(); };
+};
+
+/* ---------- programs ---------- */
+const assign = (m, tpl) => N.tx(s => { s.progs.push({ id: N.uid('g'), m: m.id, coach: N.me.id, at: N.now(), name: tpl.name, days: JSON.parse(JSON.stringify(tpl.days)) }); N.audit.add(s, 'program.assign', 'member', m.id, m.name + ' · ' + tpl.name); });
+const pickProgram = (m, done) => {
+  const md = N.modal({ body: h`<h3>Program</h3><div class="mut small">اختار برنامج جاهز لـ ${m.name} أو اعمل واحد جديد</div><div class="list" style="margin-top:10px">${S().ptpl.map(t => h`<button class="li click" style="width:100%;text-align:start" data-tp="${t.id}"><div class="grow"><div class="t1">${t.name}</div><div class="t2">${t.days.map(d => d.n).join(' · ')}</div></div>${ic('chev', 's')}</button>`)}</div><div class="row" style="margin-top:12px"><button class="btn ghost" data-n>إلغاء</button><span class="sp"></span><button class="btn pri" data-new>${ic('plus', 's')} برنامج جديد</button></div>` });
+  md.body.onclick = e => {
+    const t = e.target.closest('[data-tp]'); if (t) { assign(m, S().ptpl.find(x => x.id === t.dataset.tp)); md.close(); N.toast('البرنامج اتبعت للعضو وهيظهر عنده في الأبلكيشن', 'ok'); done(); }
+    if (e.target.closest('[data-n]')) md.close();
+    if (e.target.closest('[data-new]')) { md.close(); builder(null, m, done); }
+  };
+};
+const builder = (tpl, m, done) => {
+  const p = tpl ? JSON.parse(JSON.stringify(tpl)) : { id: N.uid('tp'), name: '', by: N.me.id, days: [{ n: 'يوم 1', ex: [] }] };
+  let di = 0, grp = S().exlib[0].g;
+  const groups = [...new Set(S().exlib.map(x => x.g))];
+  const sh = N.sheet({ title: tpl ? 'Edit program' : 'New program', ar: m ? 'لـ ' + m.name : 'برنامج جاهز تستخدمه مع أي عميل', wide: true, icon: 'list' });
+  const paint = () => {
+    const d = p.days[di];
+    sh.set(h`<div class="field"><label>اسم البرنامج</label><input class="inp" data-name value="${p.name}" placeholder="مثلاً: تضخيم 4 أيام" data-live="1"></div>
+      <div class="chips" style="margin-top:12px">${p.days.map((x, i) => h`<button class="chip ${i === di ? 'on' : ''}" data-day="${i}">${x.n} <span class="num" style="opacity:.6">${x.ex.length}</span></button>`)}<button class="chip" data-addday>${ic('plus', 's')} يوم</button></div>
+      <div class="field" style="margin-top:12px"><label>اسم اليوم</label><input class="inp" data-dn value="${d.n}" data-live="1"></div>
+      <div class="card" style="margin-top:12px">${d.ex.length ? d.ex.map((x, i) => h`<div class="li"><span class="grow t1">${x[0]}</span><input class="inp num" data-sets="${i}" value="${x[1]}" style="width:56px;min-height:34px" inputmode="numeric"><span class="mut">×</span><input class="inp num" data-reps="${i}" value="${x[2]}" style="width:72px;min-height:34px"><button class="btn ghost sm icon" data-del="${i}">${ic('x', 's')}</button></div>`) : h`<div class="card-b mut small">اختار تمارين من تحت</div>`}</div>
+      <div class="lbl" style="margin:14px 0 8px">Exercises <small>اضغط تضيف</small></div><div class="chips scroll">${groups.map(g => h`<button class="chip ${g === grp ? 'on' : ''}" data-grp="${g}">${g}</button>`)}</div>
+      <div class="chips" style="margin-top:10px">${S().exlib.filter(x => x.g === grp).map(x => h`<button class="chip" data-ex="${x.n}">${ic('plus', 's')}${x.n}</button>`)}</div>`,
+      h`<button class="btn ghost" data-x2>إلغاء</button><span class="sp"></span><button class="btn" data-tpl>احفظه كبرنامج جاهز</button>${m ? h`<button class="btn pri" data-give>ابعته لـ ${m.name.split(' ')[0]}</button>` : ''}`);
+    sh.foot.querySelector('[data-x2]').onclick = () => sh.close();
+    const save = (asTpl) => {
+      p.name = sh.body.querySelector('[data-name]').value.trim();
+      if (!p.name) return N.toast('اكتب اسم البرنامج', 'bad');
+      if (p.days.some(x => !x.ex.length)) return N.toast('فيه يوم مفيهوش تمارين', 'bad');
+      if (asTpl) N.tx(s => { const i = s.ptpl.findIndex(x => x.id === p.id); if (i >= 0) s.ptpl[i] = p; else s.ptpl.push(p); N.audit.add(s, 'program.template', 'program', p.id, p.name); });
+      if (m) assign(m, p);
+      sh.close(); N.toast(m ? 'البرنامج وصل للعضو' : 'اتحفظ في البرامج الجاهزة', 'ok'); done && done();
+    };
+    sh.foot.querySelector('[data-tpl]').onclick = () => save(true);
+    const g2 = sh.foot.querySelector('[data-give]'); if (g2) g2.onclick = () => save(false);
+  };
+  sh.body.onclick = e => {
+    const t = e.target;
+    const dd = t.closest('[data-day]'); if (dd) { di = +dd.dataset.day; paint(); return; }
+    if (t.closest('[data-addday]')) { p.days.push({ n: 'يوم ' + (p.days.length + 1), ex: [] }); di = p.days.length - 1; paint(); return; }
+    const g = t.closest('[data-grp]'); if (g) { grp = g.dataset.grp; paint(); return; }
+    const x = t.closest('[data-ex]'); if (x) { const cardio = grp === 'كارديو'; p.days[di].ex.push([x.dataset.ex, cardio ? 1 : 3, cardio ? '15 د' : '12']); paint(); return; }
+    const dl = t.closest('[data-del]'); if (dl) { p.days[di].ex.splice(+dl.dataset.del, 1); paint(); }
+  };
+  sh.body.oninput = e => {
+    const t = e.target;
+    if (t.dataset.name != null) p.name = t.value;
+    if (t.dataset.dn != null) p.days[di].n = t.value;
+    if (t.dataset.sets != null) p.days[di].ex[+t.dataset.sets][1] = +t.value || 1;
+    if (t.dataset.reps != null) p.days[di].ex[+t.dataset.reps][2] = t.value;
+  };
+  paint();
+};
+const programs = v => {
+  N.set(v, h`<h2 class="mp-h">Programs <small>البرامج</small></h2><button class="btn pri block" data-new style="margin-bottom:12px">${ic('plus', 's')} برنامج جديد</button>
+    ${S().ptpl.map(t => h`<div class="card pad" style="margin-bottom:10px"><div class="row"><div class="grow"><b>${t.name}</b><div class="tiny mut">${R.uname(t.by)} · ${N.days(t.days.length).replace('يوم', 'يوم تمرين')}</div></div><button class="btn sm" data-edit="${t.id}">${ic('edit', 's')}</button><button class="btn sm" data-give="${t.id}">ابعته</button></div><div class="chips" style="margin-top:10px">${t.days.map(d => h`<span class="tag">${d.n} · ${d.ex.length}</span>`)}</div></div>`)}`);
+  v.onclick = async e => {
+    if (e.target.closest('[data-new]')) return builder(null, null, () => draw());
+    const ed = e.target.closest('[data-edit]'); if (ed) return builder(S().ptpl.find(x => x.id === ed.dataset.edit), null, () => draw());
+    const gv = e.target.closest('[data-give]'); if (gv) {
+      const cl = myClients(); if (!cl.length) return N.toast('مفيش عملاء', 'warn');
+      const md = N.modal({ body: h`<h3>Send to</h3><div class="list" style="margin-top:10px">${cl.map(({ m }) => h`<button class="li click" style="width:100%" data-m="${m.id}">${N.av(m, 's')}<span class="grow t1" style="text-align:start">${m.name}</span></button>`)}</div>` });
+      md.body.onclick = ev => { const b = ev.target.closest('[data-m]'); if (!b) return; assign(R.mem(b.dataset.m), S().ptpl.find(x => x.id === gv.dataset.give)); md.close(); N.toast('البرنامج وصل', 'ok'); };
+    }
+  };
+};
+
+/* ---------- me ---------- */
+const me = v => {
+  const u = N.me, mo = N.parse(N.today().slice(0, 8) + '01');
+  const done = S().pt.filter(x => x.coach === u.id && x.st === 'done' && x.at >= mo), nos = S().pt.filter(x => x.coach === u.id && x.st === 'no' && x.at >= mo);
+  const earn = Math.round(N.sum(done, x => { const pk = R.ix().sub.get(x.sub); return pk ? pk.price / pk.n : 0; }) * u.ptPct / 100);
+  const week = [...Array(7).keys()].map(i => N.addD(N.today(), i)).map(d => ({ d, cls: R.slotsOn(d, u.b).filter(x => x.sl.coach === u.id) }));
+  const clsMo = S().bks.filter(b => { const sl = R.slot(b.sl); return sl && sl.coach === u.id && b.d >= N.dk(mo) && b.d < N.today(); });
+  const rate = clsMo.length ? Math.round(clsMo.filter(b => b.st === 'came').length / clsMo.filter(b => ['came', 'no'].includes(b.st)).length * 100) : 0;
+  const att = S().att.find(a => a.u === u.id && !a.o && N.today(a.i) === N.today());
+  N.set(v, h`<h2 class="mp-h">Me <small>${N.MON[new Date().getMonth()]}</small></h2>
+    <section class="mp-pass"><div class="tiny" style="opacity:.7;font-family:CG;font-weight:700">THIS MONTH</div><div class="row" style="margin-top:8px"><div class="grow"><div class="num" style="font:800 34px CG" data-count="${earn}">${N.fmt(earn)}</div><div class="small" style="opacity:.8">ج.م عمولة برايفت (${u.ptPct}%)</div></div><div style="text-align:center"><div class="num" style="font:800 26px CG">${done.length}</div><div class="tiny" style="opacity:.7">حصة</div></div></div></section>
+    <div class="grid g3" style="gap:8px;margin-top:12px">${[[nos.length, 'غياب برايفت'], [rate + '%', 'حضور الكلاسات'], [myClients().length, 'عميل']].map(x => h`<div class="card pad" style="text-align:center"><div class="num xb" style="font-size:22px">${x[0]}</div><div class="tiny mut">${x[1]}</div></div>`)}</div>
+    <div class="card pad" style="margin-top:12px"><div class="row"><div class="grow"><b>${att ? 'موجود من ' + N.ft(att.i) : 'مش مسجّل حضور'}</b><div class="tiny mut">حضور وانصراف الكباتن</div></div><button class="btn ${att ? '' : 'pri'}" data-clock>${att ? 'انصراف' : 'حضور'}</button></div></div>
+    <div class="sec-t">THIS WEEK · كلاساتك</div><div class="card">${week.filter(w => w.cls.length).map(w => h`<div class="li"><b style="width:70px">${N.WD[N.wd(w.d)]}</b><div class="grow small">${w.cls.map(x => x.cls.ar + ' ' + N.fmin(x.sl.tm)).join(' · ')}</div></div>`)}${!week.some(w => w.cls.length) ? h`<div class="card-b mut small">مفيش كلاسات الأسبوع ده</div>` : ''}</div>
+    <button class="btn ghost block" data-out style="margin:16px 0 30px">${ic('out', 's')} خروج</button>`);
+  v.onclick = e => {
+    if (e.target.closest('[data-clock]')) { N.tx(s => { const a = s.att.find(x => x.u === u.id && !x.o && N.today(x.i) === N.today()); if (a) { a.o = N.now(); N.audit.add(s, 'clock.out', 'user', u.id, R.uname(u.id)); } else { s.att.push({ id: N.uid('a'), u: u.id, i: N.now(), o: null, b: u.b }); N.audit.add(s, 'clock.in', 'user', u.id, R.uname(u.id)); } }); draw(); }
+    if (e.target.closest('[data-out]')) { N.tx(s => N.audit.add(s, 'logout', 'user', u.id, R.uname(u.id))); sessionStorage.removeItem(SK); N.me = null; login(null); }
+  };
+};
+
+/* ---------- boot ---------- */
+(async () => {
+  const ok = await ST.init();
+  if (!ok) { N.set(root, h`<div class="mp-login"><div class="mp-card" style="margin-top:30vh;text-align:center"><b>افتح السيستم الأول</b><p class="mut">تطبيق الكباتن التجريبي بيقرا بيانات الجيم من نفس الجهاز.</p><a class="btn pri" href="app.html">افتح السيستم</a></div></div>`); return; }
+  let s = null; try { s = JSON.parse(sessionStorage.getItem(SK) || 'null'); } catch (e) { }
+  const u = s && R.user(s.u);
+  if (u && u.role === 'coach' && Date.now() - s.t < S().settings.rules.lockMin * 60000) { N.me = u; N.branchId = u.b || 'b1'; N.locked = false; app(); } else login(u);
+  ST.on('change', e => { if (e && e.remote && N.me && !N.locked && !N.overlayOpen()) draw(); });
+  ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { if (N.me && !N.locked) saveSess(); }, { passive: true }));
+})();
+})();
