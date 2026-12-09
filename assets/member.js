@@ -15,7 +15,7 @@ const tries = () => { try { return JSON.parse(sessionStorage.getItem('x2.ptries'
 const login = () => {
   clearInterval(qrT);
   const withProg = new Set(S().progs.map(x => x.m)); const ok = m => ['active', 'expiring'].includes(R.status(m).k); const demo = [S().members.find(m => m.photo && ok(m) && withProg.has(m.id)), S().members.find(m => m.photo && ok(m) && !withProg.has(m.id)), S().members.find(m => m.g === 'f' && ok(m) && withProg.has(m.id))].filter(Boolean);
-  N.set(root, h`<div class="mp-login"><div class="mp-hero"><img src="assets/img/ph/front.webp" alt=""><div class="mp-hero-t"><img src="assets/img/x2-mark.png" alt=""><div><b>X2 GYM</b><span>${S().gym.ar}</span></div></div></div>
+  N.set(root, h`<div class="mp-login"><div class="mp-hero"><img src="assets/img/ph/front.webp" alt=""><div class="mp-hero-t"><img class="mk" src="assets/img/x2-logo-white.webp" alt="X2 GYM"><div><b style="font:800 12.5px/1 CG;letter-spacing:.2em;margin-bottom:7px">STRONGER EVERYDAY</b><span>${S().gym.ar} · ${S().branches[0].name}</span></div></div></div>
     <form class="mp-card col" style="gap:14px" autocomplete="off"><div><div style="font:800 26px CG">Member app</div><div class="mut">ادخل برقم العضوية والموبايل</div></div>
       <div class="field"><label>رقم العضوية</label><input class="inp big num" name="no" inputmode="numeric" placeholder="1042"></div>
       <div class="field"><label>رقم الموبايل</label><input class="inp big num" name="ph" inputmode="tel" placeholder="01xxxxxxxxx"></div>
@@ -42,7 +42,7 @@ const login = () => {
 /* ---------- shell ---------- */
 const app = () => {
   me = R.mem(me.id);
-  N.set(root, h`<div class="mp"><header class="mp-top"><img src="assets/img/x2-mark.png" alt=""><div class="grow"><b>X2 GYM</b><div class="tiny mut">${R.branch(me.b).name}</div></div>${N.av(me, 's')}</header><main id="mpv"></main>
+  N.set(root, h`<div class="mp"><header class="mp-top"><img class="mk" src="assets/img/x2-logo.webp" alt="X2 GYM"><div class="grow"><b>Member</b><div class="tiny mut">${S().gym.ar} · ${R.branch(me.b).name}</div></div>${N.av(me, 's')}</header><main id="mpv"></main>
     <nav class="mp-tabs">${[['home', 'home', 'الرئيسية'], ['workout', 'dumbbell', 'تمريني'], ['classes', 'zap', 'الكلاسات'], ['progress', 'chart', 'تقدّمي'], ['account', 'user', 'حسابي']].map(t => h`<button data-t="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${ic(t[1])}<span>${t[2]}</span></button>`)}</nav></div>`);
   root.querySelector('.mp-tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; N.$$('.mp-tabs button').forEach(x => x.classList.toggle('on', x === b)); draw(); scrollTo({ top: 0 }); };
   draw();

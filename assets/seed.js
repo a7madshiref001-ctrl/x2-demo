@@ -65,10 +65,10 @@ N.seed = async (onProg = () => { }) => {
 
   /* ---- plans ---- */
   S.plans = [
-    { id: 'm1', ar: 'شهر مفتوح', en: 'Monthly', k: 'time', days: 30, n: null, price: 850, fz: 7, fzn: 1, guests: 1, cls: true, color: '#E31B23', pop: true, desc: 'كل يوم طول الشهر + الكلاسات' },
+    { id: 'm1', ar: 'شهر مفتوح', en: 'Monthly', k: 'time', days: 30, n: null, price: 850, fz: 7, fzn: 1, guests: 1, cls: true, color: '#E10606', pop: true, desc: 'كل يوم طول الشهر + الكلاسات' },
     { id: 's12', ar: '12 حصة', en: '12 Sessions', k: 'sess', days: 35, n: 12, price: 650, fz: 0, fzn: 0, cls: false, color: '#2F3237', desc: '12 دخلة في 35 يوم' },
     { id: 's16', ar: '16 حصة', en: '16 Sessions', k: 'sess', days: 40, n: 16, price: 750, fz: 5, fzn: 1, cls: false, color: '#545861', desc: '16 دخلة في 40 يوم' },
-    { id: 'm3', ar: '3 شهور', en: 'Quarter', k: 'time', days: 90, price: 2300, fz: 14, fzn: 2, guests: 3, cls: true, color: '#B8121A', desc: 'وفّر 250 جنيه عن الشهري' },
+    { id: 'm3', ar: '3 شهور', en: 'Quarter', k: 'time', days: 90, price: 2300, fz: 14, fzn: 2, guests: 3, cls: true, color: '#B00505', desc: 'وفّر 250 جنيه عن الشهري' },
     { id: 'm6', ar: '6 شهور', en: 'Half year', k: 'time', days: 180, price: 4200, fz: 30, fzn: 3, guests: 6, cls: true, color: '#7A1218', desc: 'تجميد لحد 30 يوم' },
     { id: 'y1', ar: 'سنة', en: 'Annual', k: 'time', days: 365, price: 7800, fz: 60, fzn: 4, guests: 12, cls: true, color: '#141413', desc: 'تجميد 60 يوم + 12 ضيف' },
     { id: 'off', ar: 'صباحي', en: 'Morning', k: 'time', days: 30, price: 600, win: [420, 840], fz: 0, fzn: 0, cls: false, color: '#C08A00', desc: 'من 7 الصبح لـ 2 الضهر' },
@@ -89,10 +89,10 @@ N.seed = async (onProg = () => { }) => {
 
   /* ---- classes & weekly schedule ---- */
   const CL = [
-    ['k1', 'سبينينج', 'Spinning', '#E31B23', 45, 'cls/1.webp'], ['k2', 'بوكسينج', 'Boxing', '#C42F27', 60, 'cls/2.webp'], ['k3', 'كروس فيت', 'CrossFit', '#141413', 60, 'cls/3.webp'],
+    ['k1', 'سبينينج', 'Spinning', '#E10606', 45, 'cls/1.webp'], ['k2', 'بوكسينج', 'Boxing', '#C42F27', 60, 'cls/2.webp'], ['k3', 'كروس فيت', 'CrossFit', '#141413', 60, 'cls/3.webp'],
     ['k4', 'روينج', 'Row Burn', '#3F6E6E', 45, 'cls/4.webp'], ['k5', 'فانكشنال', 'Functional', '#4F6B4E', 50, 'cls/5.webp'], ['k6', 'موبيليتي', 'Mobility', '#8A6A3B', 40, 'cls/6.webp'],
     ['k7', 'نادي القوة', 'Strength Club', '#5B4E7A', 60, 'cls/7.webp'], ['k8', 'هيت', 'HIIT', '#B8571B', 40, 'cls/8.webp'], ['k9', 'بيلاتس', 'Pilates', '#B5446E', 50, 'cls/9.webp'],
-    ['k10', 'كارديو دانس', 'Dance cardio', '#E31B23', 45, 'cls/b9.webp'], ['k11', 'تنشيف سيدات', 'Ladies burn', '#9C3D5E', 45, 'cls/b5.webp'],
+    ['k10', 'كارديو دانس', 'Dance cardio', '#E10606', 45, 'cls/b9.webp'], ['k11', 'تنشيف سيدات', 'Ladies burn', '#9C3D5E', 45, 'cls/b5.webp'],
   ];
   S.classes = CL.map(([id, ar, en, color, dur, img]) => ({ id, ar, en, color, dur, img }));
   const slot = (c, dws, tm, coach, cap, fl, room) => dws.forEach(dw => S.sched.push({ id: 'sl' + (S.sched.length + 1), c, dw, tm, dur: S.classes.find(x => x.id === c).dur, coach, cap, g: fl, fl, b: 'b1', room: (fl === 'f' ? 'دور السيدات' : 'دور الرجالة') + (room ? ' · ' + room : '') }));

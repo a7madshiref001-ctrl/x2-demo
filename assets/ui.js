@@ -295,7 +295,7 @@ N.receipt = async (inv) => {
 };
 N.memberCardHtml = async m => {
   const code = await R.cardCode(m);
-  return h`<div class="mcard"><div class="lgo"><img src="assets/img/x2-mark.png" alt="">X2 GYM</div><div class="ph">${m.photo ? h`<img src="${m.photo.startsWith('data:') ? m.photo : 'assets/img/' + m.photo}" alt="">` : ''}</div><div class="inf"><b>${m.name}</b><small>MEMBER ${m.no}</small><small>CARD ${m.card || 1} · ${N.dk(m.joined).slice(0, 7)}</small></div><div class="qr">${N.qrSvg(code, 'M')}</div></div>`;
+  return h`<div class="mcard"><div class="lgo"><img src="assets/img/x2-logo-white.webp" alt="X2 GYM"></div><div class="ph">${m.photo ? h`<img src="${m.photo.startsWith('data:') ? m.photo : 'assets/img/' + m.photo}" alt="">` : ''}</div><div class="inf"><b>${m.name}</b><small>MEMBER ${m.no}</small><small>CARD ${m.card || 1} · ${N.dk(m.joined).slice(0, 7)}</small></div><div class="qr">${N.qrSvg(code, 'M')}</div></div>`;
 };
 
 /* ---------- charts ---------- */
@@ -311,10 +311,10 @@ CH.line = (pts, o = {}) => {
   const grid = [.25, .5, .75, 1].map(f => h`<line class="gl" x1="${pl}" x2="${W - pr}" y1="${Y(max / 1.12 * f)}" y2="${Y(max / 1.12 * f)}"/>`);
   const every = Math.ceil(pts.length / (o.labels || 7));
   const id = 'g' + Math.random().toString(36).slice(2, 7);
-  return h`<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${o.aria || ''}"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${o.color || '#E31B23'}" stop-opacity=".2"/><stop offset="1" stop-color="${o.color || '#E31B23'}" stop-opacity="0"/></linearGradient></defs>${grid}
+  return h`<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${o.aria || ''}"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${o.color || '#E10606'}" stop-opacity=".2"/><stop offset="1" stop-color="${o.color || '#E10606'}" stop-opacity="0"/></linearGradient></defs>${grid}
     <path d="${area}" fill="url(#${id})" class="fade"/><path d="${d}" class="ln draw-line" style="--len:${Math.ceil(len)};${o.color ? 'stroke:' + o.color : ''}"/>
     ${pts.map((p, i) => i % every === 0 || i === pts.length - 1 ? h`<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${p.l}</text>` : '')}
-    ${pts.map((p, i) => h`<circle cx="${X(i)}" cy="${Y(p.y)}" r="${i === pts.length - 1 ? 4 : 0}" fill="${o.color || '#E31B23'}"><title>${p.l}: ${o.fmt ? o.fmt(p.y) : N.fmt(p.y)}</title></circle>`)}</svg>`;
+    ${pts.map((p, i) => h`<circle cx="${X(i)}" cy="${Y(p.y)}" r="${i === pts.length - 1 ? 4 : 0}" fill="${o.color || '#E10606'}"><title>${p.l}: ${o.fmt ? o.fmt(p.y) : N.fmt(p.y)}</title></circle>`)}</svg>`;
 };
 CH.bars = (pts, o = {}) => {
   const W = o.w || 640, H = o.h || 180, pb = 22, pt = 10;
@@ -331,7 +331,7 @@ CH.heat = (M, o = {}) => {
   const hrs = o.hours || [...Array(24).keys()];
   return h`<div style="overflow-x:auto"><div class="hm" style="grid-template-columns:44px repeat(${hrs.length},minmax(14px,1fr));min-width:520px">
     <span></span>${hrs.map(x => h`<span class="tiny mut" style="text-align:center">${x % 3 === 0 ? (x % 12 || 12) : ''}</span>`)}
-    ${M.map((row, d) => h`<span class="tiny mut" style="align-self:center;direction:rtl">${(o.days || N.WD)[d]}</span>${hrs.map(hh => { const v = row[hh] || 0; const a = v / max; return h`<i style="background:${a ? `rgba(227,27,35,${(.08 + a * .92).toFixed(2)})` : ''}" title="${(o.days || N.WD)[d]} ${N.fmin(hh * 60)}: ${v}"></i>`; })}`)}</div></div>`;
+    ${M.map((row, d) => h`<span class="tiny mut" style="align-self:center;direction:rtl">${(o.days || N.WD)[d]}</span>${hrs.map(hh => { const v = row[hh] || 0; const a = v / max; return h`<i style="background:${a ? `rgba(225,6,6,${(.08 + a * .92).toFixed(2)})` : ''}" title="${(o.days || N.WD)[d]} ${N.fmin(hh * 60)}: ${v}"></i>`; })}`)}</div></div>`;
 };
 N.ring = (val, o = {}) => {
   const s = o.size || 120, sw = o.sw || 10, r = (s - sw) / 2, c = 2 * Math.PI * r, v = N.clamp(val, 0, 1);
@@ -364,8 +364,8 @@ N.lockScreen = (pre) => {
   const s = ST.S;
   const users = s.users.filter(u => u.on);
   const el = N.el(String(h`<div class="lock" role="dialog" aria-label="Sign in">
-    <div class="art"><img src="assets/img/ph/desk.webp" alt=""><div class="cap"><b>${s.gym.name}</b><span>${s.gym.ar} · ${s.branches.map(b => b.name).join(' و ')}</span></div></div>
-    <div class="pane"><div class="row"><img src="assets/img/x2-mark.png" alt="" style="width:46px;height:46px;border-radius:13px"><div><div style="font:800 26px/1 CG">Sign in</div><div class="mut" style="margin-top:4px">${pre ? 'الشاشة اتقفلت. اكتب الـ PIN تاني' : 'اختار اسمك واكتب الـ PIN'}</div></div><span class="sp"></span><span class="demo-tag">DEMO</span></div>
+    <div class="art"><img src="assets/img/ph/desk.webp" alt=""><div class="cap"><img class="cap-mk" src="assets/img/x2-logo-white.webp" alt="${s.gym.name}"><span>${s.gym.ar} · ${s.branches.map(b => b.name).join(' و ')}</span></div></div>
+    <div class="pane"><div class="row"><img src="assets/img/x2-logo.webp" alt="X2 GYM" style="height:40px;width:auto;flex:none"><div><div style="font:800 26px/1 CG">Sign in</div><div class="mut" style="margin-top:4px">${pre ? 'الشاشة اتقفلت. اكتب الـ PIN تاني' : 'اختار اسمك واكتب الـ PIN'}</div></div><span class="sp"></span><span class="demo-tag">DEMO</span></div>
     ${[['STAFF', users.filter(u => u.role !== 'coach')], ['COACHES', users.filter(u => u.role === 'coach')]].map(([g, us]) => h`<div class="wg">${g}</div><div class="who">${us.map(u => h`<button class="u ${pre && pre.id === u.id ? 'on' : ''}" data-u="${u.id}">${N.av(u, 's')}<span class="bi"><b>${R.uname(u.id)}</b><small>${R.ROLES[u.role].en} · ${u.fl ? R.floor(u.fl).ar : (u.b ? R.branch(u.b).name : 'الفرعين')}</small></span></button>`)}</div>`)}
     <div class="card pad-l" data-pinbox ${pre ? '' : N.raw('hidden')}><div class="row" style="justify-content:center;margin-bottom:6px" data-sel></div><div class="mut small" style="text-align:center;min-height:20px" data-msg></div><div data-pad></div></div>
     <div class="mut small">PIN التجربة: المالك 1234 · المدير 1111 · استقبال رجالة 2222 · استقبال سيدات 3333 · كابتن 6001</div></div></div>`));
@@ -427,7 +427,7 @@ N.shell = () => {
   const root = N.$('#app');
   const nav = N.NAV.map(([g, items]) => { const ok = items.filter(it => N.navOk(it[4])); return ok.length ? h`<div class="nav-g">${g}</div>${ok.map(it => { const c = N.navCount(it[0]); return h`<a class="nav-i" href="#/${it[0]}" data-nav="${it[0]}">${ic(it[3])}${N.bi(it[1], it[2])}${c ? h`<span class="badge">${c}</span>` : ''}</a>`; })}` : ''; });
   N.set(root, h`<div class="app">
-  <aside class="side"><div class="side-h"><img class="lg" src="assets/img/x2-mark.png" alt=""><div><div class="nm">${s.gym.name}</div><div class="sb">${s.gym.ar}</div></div></div>
+  <aside class="side"><div class="side-h"><img class="lg" src="assets/img/x2-logo.webp" alt="${s.gym.name}"><div><div class="nm">${s.gym.ar}</div><div class="sb">STRONGER EVERYDAY</div></div></div>
     <nav class="side-nav">${nav}</nav>
     <div class="side-f"><div class="grow"><div style="font:800 13px CG">${s.gym.name} System</div><div class="tiny mut">v${N.VER} · ${R.branch(N.branchId).name}</div></div><span class="demo-tag">DEMO</span></div></aside>
   <main class="main"><header class="top" id="top">

@@ -22,7 +22,7 @@ const login = pre => {
   N.locked = true;
   const coaches = S().users.filter(u => u.on && u.role === 'coach');
   let sel = pre && pre.role === 'coach' ? pre : null, pad;
-  N.set(root, h`<div class="mp-login"><div class="mp-hero"><img src="assets/img/ph/coach.webp" alt=""><div class="mp-hero-t"><img src="assets/img/x2-mark.png" alt=""><div><b>Coach</b><span>${S().gym.name} · تطبيق الكباتن</span></div></div></div>
+  N.set(root, h`<div class="mp-login"><div class="mp-hero"><img src="assets/img/ph/coach.webp" alt=""><div class="mp-hero-t"><img class="mk" src="assets/img/x2-logo-white.webp" alt="X2 GYM"><div><b>Coach</b><span>${S().gym.name} · تطبيق الكباتن</span></div></div></div>
     <div class="mp-card col" style="gap:14px"><div><div style="font:400 32px var(--fd)">Sign in</div><div class="mut">اختار اسمك واكتب الـ PIN</div></div>
       ${['m', 'f'].map(fl => h`<div class="lbl">${N.flp(fl)}</div><div class="chips">${coaches.filter(c => c.fl === fl).map(c => h`<button class="chip ${sel && sel.id === c.id ? 'on' : ''}" data-u="${c.id}">${N.av(c, 's')}${c.name}</button>`)}</div>`)}
       <div data-box ${sel ? '' : N.raw('hidden')}><div class="mut small" style="text-align:center;min-height:20px" data-msg>${sel ? 'PIN ' + R.uname(sel.id) : ''}</div><div data-pad></div></div>
@@ -45,7 +45,7 @@ const login = pre => {
 
 /* ---------- shell ---------- */
 const app = () => {
-  N.set(root, h`<div class="mp"><header class="mp-top"><img src="assets/img/x2-mark.png" alt=""><div class="grow"><b>${R.uname(N.me.id)}</b><div class="tiny mut">${N.me.sp} · ${R.floor(N.me.fl).ar}</div></div><button class="btn ghost icon" data-lock aria-label="اقفل">${ic('lock')}</button>${N.av(N.me, 's')}</header><main id="cv"></main>
+  N.set(root, h`<div class="mp"><header class="mp-top"><img class="mk" src="assets/img/x2-logo.webp" alt="X2 GYM"><div class="grow"><b>${R.uname(N.me.id)}</b><div class="tiny mut">${N.me.sp} · ${R.floor(N.me.fl).ar}</div></div><button class="btn ghost icon" data-lock aria-label="اقفل">${ic('lock')}</button>${N.av(N.me, 's')}</header><main id="cv"></main>
     <nav class="mp-tabs">${[['today', 'calendar', 'النهارده'], ['clients', 'users', 'عملائي'], ['programs', 'list', 'البرامج'], ['me', 'user', 'أنا']].map(t => h`<button data-t="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${ic(t[1])}<span>${t[2]}</span></button>`)}</nav></div>`);
   root.onclick = e => {
     const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; N.$$('.mp-tabs button').forEach(x => x.classList.toggle('on', x === b)); draw(); scrollTo({ top: 0 }); return; }

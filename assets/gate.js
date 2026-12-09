@@ -40,7 +40,7 @@ const clock = () => { const el = N.$('#clk'); if (el) el.textContent = N.ft(N.no
 
 const main = () => {
   const br = R.branch(pair.b);
-  N.set(root, h`<div class="gate"><div class="gate-top"><img src="assets/img/x2-mark.png" alt=""><div class="grow"><div style="font:800 24px CG">${S().gym.name}</div><div class="mut">${br.name} · <span id="per"></span></div></div><div style="font:800 34px CG" id="clk"></div></div>
+  N.set(root, h`<div class="gate"><div class="gate-top"><img class="mk" src="assets/img/x2-logo.webp" alt="${S().gym.name}"><div class="grow"><div style="font:800 24px CG">Gate</div><div class="mut">${br.name} · <span id="per"></span></div></div><div style="font:800 34px CG" id="clk"></div></div>
     <div class="gate-main"><div class="col" style="gap:18px"><div class="gate-big">Scan to enter</div><div style="font:700 clamp(20px,2.4vw,30px)/1.4 ES">امسح الكود من أبلكيشن الجيم أو الكارت</div><div class="mut">الكود بيتغيّر كل 30 ثانية. الصورة والسكرين شوت مش بيدخلوا.</div>
       <div class="row w"><button class="btn pri lg" data-cam>${ic('camera')} شغّل الكاميرا</button><button class="btn lg" data-demo>${ic('play')} جرّب بأعضاء تجريبيين</button></div>
       <input id="gin" class="inp" autocomplete="off" placeholder="أو اكتب رقم العضوية" style="max-width:320px" aria-label="رقم العضوية"></div>

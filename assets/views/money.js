@@ -178,7 +178,7 @@ N.views.plans = {
   },
 };
 const planEdit = p => {
-  const n = !p; p = p || { id: N.uid('p'), ar: '', en: '', k: 'time', days: 30, n: null, price: 0, fz: 0, fzn: 0, guests: 0, cls: true, color: '#E31B23', on: true, desc: '', hist: [] };
+  const n = !p; p = p || { id: N.uid('p'), ar: '', en: '', k: 'time', days: 30, n: null, price: 0, fz: 0, fzn: 0, guests: 0, cls: true, color: '#E10606', on: true, desc: '', hist: [] };
   const sh = N.sheet({ title: n ? 'New plan' : 'Edit plan', ar: n ? 'باقة جديدة' : p.ar, icon: 'tag' });
   sh.set(h`<form class="fgrid"><div class="field"><label>Arabic name <small>الاسم</small></label><input class="inp" name="ar" value="${p.ar}"></div><div class="field"><label>English name</label><input class="inp" name="en" value="${p.en}"></div>
     <div class="field"><label>Type <small>النوع</small></label><select class="inp" name="k">${[['time', 'بالأيام'], ['sess', 'بالحصص'], ['pass', 'يوم واحد'], ['cls', 'كلاسات'], ['pt', 'برايفت']].map(([k, v]) => h`<option value="${k}" ${p.k === k ? N.raw('selected') : ''}>${v}</option>`)}</select></div><div class="field"><label>Price <small>السعر</small></label><input class="inp num" name="price" value="${p.price}"></div>
