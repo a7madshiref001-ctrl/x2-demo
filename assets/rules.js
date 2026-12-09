@@ -248,7 +248,7 @@ R.evaluate = (m, opt = {}) => {
   out.sort((a, b2) => order[a.lv] - order[b2.lv]);
   return { v, reasons: out, st, sub, b };
 };
-R.REQ = { freeze: 'تجميد', renew: 'تجديد', pt: 'برايفت', info: 'استفسار', cancel: 'إلغاء' };
+R.REQ = { freeze: 'تجميد', renew: 'تجديد', pt: 'برايفت', info: 'استفسار', cancel: 'إلغاء', pay: 'دفع من الأبلكيشن', guest: 'ضيف', transfer: 'تحويل اشتراك', issue: 'بلاغ مشكلة', feedback: 'تقييم', program: 'برنامج تمرين', profile: 'تعديل بيانات', delete: 'حذف الحساب' };
 
 /* ---------- actions (each one is a transaction + audit) ---------- */
 const A = N.audit.add;
