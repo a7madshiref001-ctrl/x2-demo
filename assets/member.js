@@ -1,6 +1,6 @@
-/* X2 member app — English, on the X2 identity. Every member action in a few taps.
-   Reads and writes the same encrypted store as the staff system, so bookings, orders
-   and requests show up at reception and with the coach right away. */
+/* X2 member app — English, on the X2 identity. Kept to the essentials: entry code,
+   plan, renew and pay, classes, workout. Reads and writes the same encrypted store as
+   the staff system, so bookings and payments show up at reception and with the coach. */
 (() => {
 'use strict';
 const N = window.N, R = N.R, ST = N.store, h = N.h, raw = N.raw, ic = N.icon;
@@ -50,7 +50,6 @@ const perks = p => {
   else a.push(dur(p.days));
   if (p.win) a.push(fMin(p.win[0]) + ' to ' + fMin(p.win[1]));
   if (p.k === 'time' || p.k === 'sess') a.push(p.cls ? 'Classes included' : 'Gym floor only');
-  if (p.fz) a.push('Freeze ' + p.fz + ' days');
   if (p.guests) a.push(pl(p.guests, 'guest pass', 'guest passes'));
   if (EXTRA[p.id]) a.push(EXTRA[p.id]);
   if (p.tag === 'student') a.push('Student ID needed');
@@ -119,16 +118,9 @@ const ask = (title, text, ok = 'Confirm', danger) => new Promise(res => {
   sh.set(h`<p class="soft">${text}</p><div class="btns"><button class="btn line" data-n>Not now</button><button class="btn ${danger ? 'danger' : 'red'}" data-y>${ok}</button></div>`);
   sh.b.onclick = e => { if (e.target.closest('[data-y]')) { v = true; sh.close(); } else if (e.target.closest('[data-n]')) sh.close(); };
 });
-const doneSheet = (title, text, btn = 'Done', fn) => {
-  const sh = sheet(title);
-  sh.set(h`<div class="done"><span class="done-i">${ic('check')}</span><p class="soft">${text}</p></div><button class="btn red block xl" data-ok>${btn}</button>`);
-  sh.b.querySelector('[data-ok]').onclick = () => sh.close(fn);
-  return sh;
-};
-
 const pages = [];
-const openPage = (title, fn, opt = {}) => {
-  const el = N.el(String(h`<section class="page" role="dialog" aria-label="${title}"><header class="page-h"><button class="ib" data-back aria-label="Back">${ic('arrow')}</button><b>${title}</b></header><div class="page-b ${opt.bar ? 'has-bar' : ''}"></div></section>`));
+const openPage = (title, fn) => {
+  const el = N.el(String(h`<section class="page" role="dialog" aria-label="${title}"><header class="page-h"><button class="ib" data-back aria-label="Back">${ic('arrow')}</button><b>${title}</b></header><div class="page-b"></div></section>`));
   document.body.appendChild(el); document.body.style.overflow = 'hidden';
   const pg = { el, b: el.querySelector('.page-b'), title, draw: () => fn(pg.b, pg) };
   pages.push(pg);
@@ -159,7 +151,6 @@ const myReqs = () => S().reqs.filter(r => r.m === me.id);
 const pendingOrders = () => myReqs().filter(r => r.k === 'pay' && r.st === 'new');
 const orderTitle = o => o ? o.lines.map(lineN).join(' + ') : 'Order';
 const myProg = () => S().progs.filter(x => x.m === me.id).pop();
-const curFreeze = () => { const sub = R.status(me).sub; const dk = N.today(); return sub && (sub.fz || []).find(z => z.f <= dk && dk <= z.t); };
 const classPack = dk => R.subsOf(me).find(x => x.k === 'cls' && x.st === 'ok' && x.s <= dk && dk <= x.e && x.u < x.n);
 const req = (k, d, o) => {
   N.tx(s => { s.reqs.push(Object.assign({ id: N.uid('rq'), m: me.id, k, d, at: N.now(), st: 'new', src: 'app' }, o ? { o } : {})); N.audit.add(s, 'request.new', 'member', me.id, me.name + ' · ' + (R.REQ[k] || k) + ' · ' + d); });
@@ -174,16 +165,6 @@ const whyNot = inst => {
   if (!st.sub || !['active', 'expiring'].includes(st.k)) return 'Needs a plan';
   if (!(R.plan(st.sub.p) || {}).cls) return 'Not in your plan';
   return null;
-};
-const promoCheck = (code, planId) => {
-  code = String(code || '').trim(); if (!code) return null;
-  const p = S().promos.find(x => x.code.toUpperCase() === code.toUpperCase()); const dk = N.today();
-  if (!p) return { err: "That code doesn't exist." };
-  if (!p.on || (p.t && dk > p.t)) return { err: 'That code has expired.' };
-  if (p.f && dk < p.f) return { err: 'That code starts on ' + fDate(p.f) + '.' };
-  if (p.max && p.used >= p.max) return { err: 'That code has run out.' };
-  if (p.plans && p.plans.length && (!planId || !p.plans.includes(planId))) return { err: "That code doesn't work here." };
-  return p;
 };
 
 /* ================= welcome, sign in, join ================= */
@@ -229,7 +210,7 @@ const joinPage = () => {
   const d = { step: 1, name: '', ph: '', g: 'm', goal: 'لياقة', plan: 'm1' };
   const redraw = () => { pg.draw(); pg.el.scrollTop = 0; };
   const pg = openPage('Join X2', (b) => {
-    const plans = S().plans.filter(p => p.on && ['time', 'sess', 'pass'].includes(p.k));
+    const plans = S().plans.filter(p => p.on && ['time', 'sess'].includes(p.k));
     if (d.step === 1) {
       N.set(b, h`<div class="dots"><i class="on"></i><i></i><i></i></div><h1 class="h1" style="margin:16px 0 6px">About you</h1><p class="soft small">Two floors, one standard. Pick yours.</p>
         <form class="form" style="margin-top:20px" novalidate autocomplete="off">
@@ -267,7 +248,7 @@ const joinPage = () => {
 const planCard = (p, on) => h`<button class="plan ${on ? 'on' : ''}" data-plan="${p.id}">${p.pop ? h`<span class="tag red pop">Most popular</span>` : ''}<div class="plan-h"><b>${planN(p)}</b><span class="p num">${egp(p.price)}</span></div><div class="perks">${perks(p).map(x => h`<span>${x}</span>`)}</div></button>`;
 
 /* ================= shell & tabs ================= */
-const TABS = [['home', 'home', 'Home'], ['classes', 'calendar', 'Classes'], ['train', 'dumbbell', 'Train'], ['progress', 'chart', 'Progress'], ['me', 'user', 'Account']];
+const TABS = [['home', 'home', 'Home'], ['classes', 'calendar', 'Classes'], ['train', 'dumbbell', 'Train'], ['me', 'user', 'Account']];
 const shell = () => {
   N.set(root, h`<div class="app"><main class="view" id="view"></main><nav class="tabs" aria-label="Main">${TABS.map(t => h`<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[1])}<span>${t[2]}</span></button>`)}</nav></div>`);
   root.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) goTab(b.dataset.tab); };
@@ -305,9 +286,8 @@ const unread = () => { const s = +localStorage.getItem(seenKey()) || 0; return f
 const alerts = () => {
   const st = R.status(me), sub = st.sub, out = [], p = sub && R.plan(sub.p);
   const pend = pendingOrders(), nx = sub && R.nextSub(me, sub);
-  if (pend.length) out.push({ i: 'clock', tone: 'warn', t: 'Payment under review', s: pend.length > 1 ? pend.length + ' orders waiting' : orderTitle(pend[0].o), act: 'requests', a: 'View' });
+  if (pend.length) out.push({ i: 'clock', tone: 'warn', t: 'Payment under review', s: pend.length > 1 ? pend.length + ' orders waiting' : orderTitle(pend[0].o), act: 'payments', a: 'View' });
   const bal = R.balance(me); if (bal.due) out.push({ i: 'wallet', t: egp(bal.due) + ' due', s: bal.next ? 'By ' + fDate(bal.next) : 'Pay any time', act: 'paydue', a: 'Pay' });
-  if (st.k === 'frozen') { const z = curFreeze(); out.push({ i: 'snow', tone: 'warn', t: 'Plan frozen', s: z ? 'Until ' + fDate(z.t) : '', act: 'unfreeze', a: 'Unfreeze' }); }
   const planPending = pend.some(r => r.o && ['plan'].includes(r.o.kind));
   if (nx) out.push({ i: 'calendar', tone: 'ok', t: 'Next plan starts ' + fDate(nx.s), s: planN(R.plan(nx.p)) });
   else if (!planPending) {
@@ -337,7 +317,6 @@ const liveCard = () => {
     <div class="occ-x tiny mute"><span>7 am</span><span>3 pm</span><span>11 pm</span></div>${best != null && open ? h`<div class="small soft" style="margin-top:10px">Quietest later today: around ${fMin(best * 60)}</div>` : ''}</section>`;
 };
 
-const QA = [['classes', 'calendar', 'Classes'], ['workout', 'dumbbell', 'Workout'], ['coach', 'award', 'Coach'], ['guest', 'userplus', 'Guests'], ['freeze', 'snow', 'Freeze'], ['renew', 'renew', 'Renew'], ['shop', 'bag', 'Shop'], ['locker', 'locker', 'Locker']];
 const home = v => {
   const st = R.status(me), sub = st.sub, p = sub && R.plan(sub.p);
   const total = sub ? (sub.n != null ? sub.n : N.diffD(sub.s, sub.e) + 1) : 0;
@@ -345,14 +324,12 @@ const home = v => {
   const unit = sub && sub.n != null ? (left === 1 ? 'visit left' : 'visits left') : (left === 1 ? 'day left' : 'days left');
   const hr = new Date().getHours(), greet = hr >= 5 && hr < 12 ? 'Good morning' : hr >= 12 && hr < 17 ? 'Good afternoon' : 'Good evening';
   const nb = nextBk(), np = nextPt(), un = unread(), al = alerts();
-  const frozen = st.k === 'frozen';
   N.set(v, h`<div class="top"><div class="grow hello"><div class="eb">${greet}</div><h1 class="h1"><bdi>${first(me.name)}</bdi></h1></div><button class="ib" data-act="notifs" aria-label="Notifications">${ic('bell')}${un ? h`<i class="dot"></i>` : ''}</button></div>
     <section class="pass"><div class="pass-top"><img src="${IMG}mark-160.webp" alt="X2">${stChip(st)}</div>
       <div class="pass-mid"><button class="qr" data-act="qr" aria-label="Show my entry code"><div id="qr"></div><div class="qr-bar"><i id="qrbar"></i></div></button>
         <div class="pass-info grow"><div class="lbl">${planN(p)}</div>${sub && !['none', 'expired', 'used'].includes(st.k) ? h`<b class="big num">${left}</b><div class="small soft">${unit}${total ? h` <span class="mute">of ${total}</span>` : ''}</div><div class="tiny mute" style="margin-top:4px">${st.k === 'future' ? 'Starts ' + fDate(sub.s) : 'Until ' + fDate(sub.e, true)}</div>` : h`<b class="big">—</b><div class="small soft">${st.en}</div>`}</div></div>
       <div class="pass-foot"><span class="num">#${me.no}</span><span>${floorN(me)}</span><span>Scan at the gate</span></div></section>
     ${al.length ? h`<div class="stack" style="margin-top:12px">${al.map(alertRow)}</div>` : ''}
-    <div class="qa" style="margin-top:14px">${QA.map(a => { const lab = a[0] === 'freeze' && frozen ? 'Unfreeze' : a[2]; return h`<button data-act="${a[0] === 'freeze' && frozen ? 'unfreeze' : a[0]}">${ic(a[1])}<span>${lab}</span></button>`; })}</div>
     ${nb || np ? h`<div class="sec"><div class="sec-h"><span class="lbl">Up next</span></div><div class="list">${nb ? row({ i: 'calendar', t: R.cls(nb.sl.c).en + (nb.x.st === 'wait' ? ' · waitlist' : ''), s: rel(nb.x.d) + ', ' + fMin(nb.sl.tm) + ' · ' + nb.sl.dur + ' min', act: 'mybk' }) : ''}${np ? row({ i: 'award', t: 'Personal training', s: fWhen(np.at) + ' · ' + coachN(np.coach), act: 'coach' }) : ''}</div></div>` : ''}
     <div class="sec">${liveCard()}</div>`);
   paintQr();
@@ -543,7 +520,8 @@ const spark = (pts) => {
   const d = xy.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
   return raw(`<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d} L${xy[xy.length - 1][0]} ${H - 14} L${xy[0][0]} ${H - 14}Z" fill="rgba(225,6,6,.10)"/><path d="${d}" fill="none" stroke="#E10606" stroke-width="2" vector-effect="non-scaling-stroke"/>${xy.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="#050505" stroke="#E10606" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>`);
 };
-const progress = v => {
+/* lives in Account as its own page, not a tab */
+const progressPage = () => openPage('My progress', v => {
   const ins = R.insOf(me).filter(x => !x.v);
   const mo = N.parse(N.today().slice(0, 8) + '01'), thisMo = ins.filter(x => x.t >= mo).length;
   let streak = 0; for (let w = 0; w < 52; w++) { const a = N.bdStart() - (w + 1) * 7 * N.DAY + N.DAY, b2 = N.bdStart() - w * 7 * N.DAY + N.DAY; if (ins.some(x => x.t >= a && x.t < b2)) streak++; else break; }
@@ -555,14 +533,13 @@ const progress = v => {
   (S().wlogs || []).filter(x => x.m === me.id).forEach(l => l.ex.forEach(x => x.sets.forEach(s => { if (s.ok && +s.w > 0) { const c = best.get(x.n); if (!c || +s.w > c.w || (+s.w === c.w && +s.r > c.r)) best.set(x.n, { w: +s.w, r: s.r, at: l.at }); } })));
   const pbs = [...best.entries()].sort((a, b) => b[1].w - a[1].w).slice(0, 6);
   const lw = ms[ms.length - 1], fw = ms[0];
-  N.set(v, h`<div class="top"><div class="grow"><div class="eb">A stronger you</div><h1 class="h1">Progress</h1></div></div>
-    <div class="stats">${[[thisMo, 'Visits this month'], [streak, streak === 1 ? 'Week streak' : 'Weeks in a row'], [ins.length, 'Total visits']].map(x => h`<div class="stat"><b class="num">${x[0]}</b><span>${x[1]}</span></div>`)}</div>
+  N.set(v, h`<div class="stats">${[[thisMo, 'Visits this month'], [streak, streak === 1 ? 'Week streak' : 'Weeks in a row'], [ins.length, 'Total visits']].map(x => h`<div class="stat"><b class="num">${x[0]}</b><span>${x[1]}</span></div>`)}</div>
     <div class="card" style="margin-top:12px"><div class="row"><span class="lbl grow">Last 12 weeks</span><span class="tiny mute">${by.size ? pl([...by].filter(k => N.parse(k) >= start).length, 'day') + ' in' : ''}</span></div><div class="heat">${cells}</div></div>
     <div class="card" style="margin-top:12px"><div class="row"><div class="grow"><div class="lbl">Weight</div>${lw ? h`<div class="h2 num" style="margin-top:8px">${lw.w} <span class="small mute">kg</span></div>` : ''}</div>${lw && fw && lw !== fw ? h`<span class="tag ${lw.w <= fw.w ? 'ok' : 'warn'}">${(lw.w - fw.w > 0 ? '+' : '') + (lw.w - fw.w).toFixed(1)} kg</span>` : ''}<button class="btn sm line" data-act="logw">Log</button></div>${ms.length > 1 ? spark(ms.slice(-10).map(x => ({ y: x.w }))) : h`<p class="small mute" style="margin-top:10px">${ms.length ? 'Log again next week to see your trend.' : 'Log your weight to track it here.'}</p>`}</div>
     ${body ? h`<div class="card" style="margin-top:12px"><div class="row"><span class="lbl grow">Body check</span><span class="tiny mute">${fDate(body.at)}</span></div><div class="kv">${body.fat ? h`<div><b class="num">${body.fat}%</b><span>Body fat</span></div>` : ''}${body.mus ? h`<div><b class="num">${body.mus}</b><span>Muscle, kg</span></div>` : ''}${body.waist ? h`<div><b class="num">${body.waist}</b><span>Waist, cm</span></div>` : ''}</div></div>` : ''}
     <div class="sec"><div class="sec-h"><span class="lbl">Personal bests</span></div>${pbs.length ? h`<div class="list">${pbs.map(([n, b]) => h`<div class="li"><span class="li-i">${ic('award', 's')}</span><div class="grow"><div class="t1">${exN(n)}</div><div class="t2">${fDate(b.at)}</div></div><span class="v num">${b.w} kg × ${b.r}</span></div>`)}</div>` : h`<div class="card">${empty('award', 'No bests yet', 'Log your sets in Train and your best lifts show up here.')}</div>`}</div>
     <div class="sec"><div class="list">${row({ i: 'target', t: 'Goal', s: goalN(me.goal), act: 'profile' })}</div></div>`);
-};
+});
 const logWeight = () => {
   const lw = S().meas.filter(x => x.m === me.id && x.w).sort(N.by('at')).pop();
   const sh = sheet('Log weight');
@@ -576,116 +553,86 @@ let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const account = v => {
-  const st = R.status(me), sub = st.sub, p = sub && R.plan(sub.p), bal = R.balance(me), lk = R.ix().lk.get(me.id), code = 'X2-' + me.no;
-  const fi = sub && R.freezeInfo(sub), frozen = st.k === 'frozen', pend = myReqs().filter(r => r.st === 'new').length;
+  const st = R.status(me), sub = st.sub, p = sub && R.plan(sub.p), bal = R.balance(me), pend = pendingOrders().length;
+  const mo = N.parse(N.today().slice(0, 8) + '01'), visits = R.insOf(me).filter(x => !x.v && x.t >= mo).length;
+  const lw = S().meas.filter(x => x.m === me.id && x.w).sort(N.by('at')).pop();
   N.set(v, h`<div class="top"><div class="grow"><div class="eb">Account</div><h1 class="h1"><bdi>${first(me.name)}</bdi></h1></div></div>
     <button class="card row" data-act="profile" style="width:100%;text-align:left">${av(me, 'l')}<span class="grow"><span class="h3" style="display:block"><bdi>${me.name}</bdi></span><span class="small mute num" style="display:block;margin-top:4px">#${me.no} · ${floorN(me)}</span></span>${chev}</button>
     <button class="pass" data-act="membership" style="display:block;width:100%;text-align:left;margin-top:12px;padding:16px"><div class="row"><div class="grow"><div class="lbl">My plan</div><div class="h3" style="margin-top:8px">${planN(p)}</div><div class="tiny mute" style="margin-top:4px">${sub ? (st.k === 'future' ? 'Starts ' + fDate(sub.s, true) : (sub.e >= N.today() ? 'Until ' : 'Ended ') + fDate(sub.e, true)) : 'Pick a plan to get started'}</div></div>${stChip(st)}</div></button>
-    <div class="sec"><div class="sec-h"><span class="lbl">Membership</span></div><div class="list">
+    <div class="sec"><div class="list">${row({ i: 'chart', t: 'My progress', s: pl(visits, 'visit') + ' this month' + (lw ? ' · ' + lw.w + ' kg' : ''), act: 'progress' })}</div></div>
+    <div class="sec"><div class="list">
       ${row({ i: 'renew', t: 'Renew or change plan', act: 'renew' })}
-      ${row({ i: 'snow', t: frozen ? 'Unfreeze' : 'Freeze my plan', s: frozen ? 'Frozen until ' + fDate((curFreeze() || {}).t || sub.e) : fi && fi.maxDays ? fi.leftDays + ' of ' + fi.maxDays + ' freeze days left' : 'Not in your plan', act: frozen ? 'unfreeze' : 'freeze' })}
-      ${row({ i: 'userplus', t: 'Bring a guest', s: sub && sub.g ? pl(sub.g, 'guest pass', 'guest passes') + ' left' : 'No guest passes in your plan', act: 'guest' })}
-      ${row({ i: 'swap', t: 'Transfer my plan', s: 'To a friend · fee ' + egp(rules().transferFee), act: 'transfer' })}
+      ${bal.due ? row({ i: 'wallet', t: 'Pay balance', s: bal.next ? 'Due ' + fDate(bal.next) : '', v: egp(bal.due), act: 'paydue' }) : ''}
+      ${row({ i: 'receipt', t: 'Payments and receipts', s: pend ? pl(pend, 'payment') + ' waiting' : '', act: 'payments' })}
     </div></div>
-    <div class="sec"><div class="sec-h"><span class="lbl">Payments</span></div><div class="list">
-      ${bal.due ? row({ i: 'wallet', t: 'Pay balance', s: bal.next ? 'Due ' + fDate(bal.next) : '', v: egp(bal.due), act: 'paydue', cls: '' }) : ''}
-      ${row({ i: 'receipt', t: 'Payments and receipts', act: 'payments' })}
-      ${row({ i: 'list', t: 'My requests', s: pend ? pend + ' waiting' : '', act: 'requests' })}
-    </div></div>
-    <div class="sec"><div class="sec-h"><span class="lbl">Extras</span></div><div class="list">
-      ${row({ i: 'award', t: 'Personal training', act: 'coach' })}
-      ${row({ i: 'bag', t: 'Shop', s: 'Order here, pick up at reception', act: 'shop' })}
-      ${row({ i: 'locker', t: 'Locker', s: lk ? 'Locker ' + lk.no + ' until ' + fDate(lk.until) : 'Rent one on your floor', act: 'locker' })}
-    </div></div>
-    <div class="sec card"><div class="row"><div class="grow"><div class="lbl">Invite a friend</div><div class="small soft" style="margin-top:8px">Friends get 10% off their first plan with your code.</div></div><span class="tag red num" style="font-size:13px;height:30px;padding:0 12px">${code}</span></div><button class="btn line block" data-act="share" style="margin-top:14px">Share my code</button></div>
     <div class="sec"><div class="sec-h"><span class="lbl">Help</span></div><div class="list">
-      ${row({ i: 'bell', t: 'Notifications', act: 'notifs' })}
+      ${row({ i: 'building', t: 'Hours and location', s: 'And how to reach us', act: 'gym' })}
       ${row({ i: 'wrench', t: 'Report a problem', s: 'A machine, cleanliness, anything', act: 'issue' })}
-      ${row({ i: 'star', t: 'Rate your visit', act: 'feedback' })}
-      ${row({ i: 'building', t: 'Hours and location', act: 'gym' })}
       ${row({ i: 'file', t: 'Gym rules', act: 'rules' })}
     </div></div>
     <div class="sec"><div class="list">
       ${!standalone() ? row({ i: 'download', t: 'Install the app', s: 'Add X2 to your home screen', act: 'install' }) : ''}
       ${row({ i: 'out', t: 'Sign out', act: 'signout', noChev: true })}
-      ${row({ i: 'trash', t: 'Delete my account', act: 'delete', cls: 'danger', noChev: true })}
     </div></div>
     <div class="foot" style="margin-top:22px"><span class="badge">Demo</span> &nbsp;Built by <b>ATHR</b></div>`);
 };
 const membershipPage = () => openPage('My plan', b => {
-  const st = R.status(me), sub = st.sub, p = sub && R.plan(sub.p), fi = sub && R.freezeInfo(sub), nx = sub && R.nextSub(me, sub);
+  const st = R.status(me), sub = st.sub, p = sub && R.plan(sub.p), nx = sub && R.nextSub(me, sub);
   N.set(b, sub ? h`<section class="pass"><div class="pass-top"><img src="${IMG}mark-160.webp" alt="X2">${stChip(st)}</div><div class="h2">${planN(p)}</div><div class="small soft" style="margin-top:6px">${perks(p).join(' · ')}</div></section>
     <div class="card" style="margin-top:12px"><div class="sum">
       <div class="r"><span>Started</span><span>${fDate(sub.s, true)}</span></div>
       <div class="r"><span>${sub.e >= N.today() ? 'Ends' : 'Ended'}</span><span>${fDate(sub.e, true)}</span></div>
       ${st.left && !['expired', 'none'].includes(st.k) ? h`<div class="r"><span>Left</span><span>${sub.n != null ? pl(Math.max(0, st.left.sess), 'visit') : pl(Math.max(0, st.left.days), 'day')}</span></div>` : ''}
       <div class="r"><span>Classes</span><span>${p.cls ? 'Included' : 'Not included'}</span></div>
-      ${fi.maxDays ? h`<div class="r"><span>Freeze days left</span><span>${fi.leftDays} of ${fi.maxDays}</span></div>` : ''}
       ${p.guests ? h`<div class="r"><span>Guest passes left</span><span>${sub.g || 0}</span></div>` : ''}
       <div class="r"><span>Floor</span><span>${floorN(me)}</span></div></div></div>
     ${nx ? h`<div class="alert ok" style="margin-top:12px">${ic('calendar')}<span class="grow"><b>Next: ${planN(R.plan(nx.p))}</b><span>Starts ${fDate(nx.s, true)}</span></span></div>` : ''}
-    <div class="btns" style="margin-top:16px"><button class="btn line" data-act="${st.k === 'frozen' ? 'unfreeze' : 'freeze'}">${st.k === 'frozen' ? 'Unfreeze' : 'Freeze'}</button><button class="btn red" data-act="renew">Renew</button></div>
-    <button class="btn ghost block" data-act="cancelplan" style="margin-top:18px">Cancel membership</button>`
+    <button class="btn red block xl" data-act="renew" style="margin-top:16px">Renew</button>`
     : h`<div class="card">${empty('ticket', 'No plan yet', 'Pick a plan and pay from the app.', h`<button class="btn red" data-act="renew">See plans</button>`)}</div>`);
 });
 const plansPage = filter => openPage(filter === 'cls' ? 'Class access' : 'Plans', b => {
   const st = R.status(me), sub = st.sub, live = sub && ['active', 'expiring', 'frozen', 'future'].includes(st.k);
   const main = S().plans.filter(p => p.on && ['time', 'sess'].includes(p.k));
-  const add = S().plans.filter(p => p.on && ['cls', 'pass'].includes(p.k));
-  const list = filter === 'cls' ? main.filter(p => p.cls).concat(add.filter(p => p.k === 'cls')) : main;
+  const list = filter === 'cls' ? main.filter(p => p.cls).concat(S().plans.filter(p => p.on && p.k === 'cls')) : main;
   N.set(b, h`<div class="row"><h1 class="h1 grow">${filter === 'cls' ? 'Get classes' : 'Plans'}</h1>${S().plans.some(p => p.demo) ? h`<span class="badge">Demo prices</span>` : ''}</div>
-    <p class="small soft" style="margin:8px 0 18px">${live ? 'Renewing? Your new plan starts the day after ' + fDate(sub.e) + '. You can also switch today.' : 'Your plan starts once the payment is confirmed.'}</p>
-    ${list.map(p => planCard(p, sub && sub.p === p.id && live))}
-    ${filter !== 'cls' ? h`<div class="sec"><div class="sec-h"><span class="lbl">Add-ons</span></div>${add.map(p => planCard(p))}</div>` : ''}`);
+    <p class="small soft" style="margin:8px 0 18px">${live ? 'Renewing? Your new plan starts the day after ' + fDate(sub.e) + '.' : 'Your plan starts once the payment is confirmed.'}</p>
+    ${list.map(p => planCard(p, sub && sub.p === p.id && live))}`);
   b.onclick = e => { const p = e.target.closest('[data-plan]'); if (p) checkoutPage({ kind: 'plan', plan: p.dataset.plan }); };
 });
 
 /* ================= CHECKOUT ================= */
-const LOCK_PER = [[30, 150, '1 month', 'شهر'], [90, 400, '3 months', '3 شهور'], [180, 750, '6 months', '6 شهور']];
 const checkoutPage = o => {
-  const c = { promo: '', promoOk: null, mt: 'insta', proof: null, start: 'next', sent: null };
+  const c = { mt: 'insta', proof: null, sent: null };
   const pg = openPage(o.kind === 'due' ? 'Pay balance' : 'Checkout', b => {
     if (c.sent) return sentView(b, c.sent, o);
     me = R.mem(me.id) || me;
     const st = R.status(me), sub = st.sub, live = sub && ['active', 'expiring', 'frozen'].includes(st.k) && o.kind === 'plan';
     const plan = o.plan && R.plan(o.plan);
     const isAccess = plan && ['time', 'sess'].includes(plan.k);
-    const credit = live && isAccess ? R.upgradeCredit(sub) : 0;
-    const canSwitch = live && isAccess && plan.price > credit;
-    if (!canSwitch) c.start = live ? 'next' : 'now';
     let q, lines, startDk = null;
-    if (o.kind === 'due') { const due = R.balance(me).due; lines = [{ k: 'due', d: 'سداد متأخرات', q: 1, p: due, t: due }]; q = { lines, sub: due, tot: due, prAmt: 0 }; }
-    else if (o.kind === 'cart' || o.kind === 'locker') { q = R.quote({ m: me, promo: c.promoOk ? c.promo : null, extra: o.lines.map(l => Object.assign({}, l)) }); lines = q.lines; }
+    if (o.kind === 'due') { const due = R.balance(me).due; lines = [{ k: 'due', d: 'سداد متأخرات', q: 1, p: due, t: due }]; q = { lines, sub: due, tot: due }; }
     else {
-      const extra = c.start === 'now' && credit && live ? [{ k: 'credit', d: 'رصيد الباقة الحالية', q: 1, p: -credit, t: -credit }] : [];
-      q = R.quote({ plan: o.plan, m: me, promo: c.promoOk ? c.promo : null, extra }); lines = q.lines;
-      if (lines[0]) { if (o.coach) lines[0].coach = o.coach; if (o.kind === 'pt') lines[0].k = 'pt'; if (plan.k === 'cls') lines[0].k = 'cls'; if (live && c.start === 'next' && isAccess) { startDk = N.addD((R.nextSub(me, sub) || sub).e, 1); lines[0].start = startDk; } }
+      q = R.quote({ plan: o.plan, m: me }); lines = q.lines;
+      /* a renewal starts the day after the current (or already-queued) plan ends */
+      if (lines[0]) { if (o.coach) lines[0].coach = o.coach; if (o.kind === 'pt') lines[0].k = 'pt'; if (plan.k === 'cls') lines[0].k = 'cls'; if (live && isAccess) { startDk = N.addD((R.nextSub(me, sub) || sub).e, 1); lines[0].start = startDk; } }
     }
     const proofNeeded = ['insta', 'vf'].includes(c.mt);
     N.set(b, h`${o.welcome ? h`<div class="dots"><i class="on"></i><i class="on"></i><i class="on"></i></div><h1 class="h1" style="margin:16px 0 6px">Pay</h1><p class="small soft" style="margin-bottom:16px">Welcome to X2. Your member number is <b class="num">#${me.no}</b>.</p>` : ''}
       <div class="card"><div class="sum">${lines.map(l => h`<div class="r"><span>${lineN(l)}${l.q > 1 ? ' × ' + l.q : ''}</span><span class="num">${l.t < 0 ? '−' + egp(-l.t) : egp(l.t)}</span></div>`)}
-        ${q.prAmt ? h`<div class="r disc"><span>Code ${c.promo.toUpperCase()}</span><span class="num">−${egp(q.prAmt)}</span></div>` : ''}
         <div class="r tot"><span>Total</span><span class="num">${egp(q.tot)}</span></div></div>
         ${startDk ? h`<div class="tiny mute" style="margin-top:10px">Starts ${fDate(startDk, true)}</div>` : ''}</div>
-      ${canSwitch ? h`<div class="field" style="margin-top:16px"><label>Start</label><div class="pick"><button type="button" class="${c.start === 'next' ? 'on' : ''}" data-start="next">After my plan<br><span class="tiny mute">${fDate(N.addD((R.nextSub(me, sub) || sub).e, 1))}</span></button><button type="button" class="${c.start === 'now' ? 'on' : ''}" data-start="now">Switch today<br><span class="tiny mute">−${egp(credit)} credit</span></button></div></div>` : ''}
-      ${o.kind !== 'due' ? h`<div class="field" style="margin-top:16px"><label for="promo">Promo code</label><div class="row"><input class="inp grow" id="promo" value="${c.promo}" placeholder="Optional" autocapitalize="characters" style="text-transform:uppercase"><button class="btn line" data-promo>Apply</button></div>${c.promoErr ? h`<div class="err">${c.promoErr}</div>` : ''}</div>` : ''}
-      <div class="field" style="margin-top:18px"><label>Pay with</label><div>${['insta', 'vf', 'desk', 'card'].map(k => h`<button class="pm ${c.mt === k ? 'on' : ''}" data-mt="${k}" ${k === 'card' ? raw('disabled') : ''}><span class="radio"></span>${ic(MT[k][1], 's')}<span class="grow"><b style="display:block">${MT[k][0]}</b><span class="tiny mute">${k === 'card' ? 'Coming at opening' : k === 'desk' ? 'Cash or card on your next visit' : 'Send, then attach the receipt'}</span></span></button>`)}</div></div>
+      <div class="field" style="margin-top:18px"><label>Pay with</label><div>${['insta', 'vf', 'desk'].map(k => h`<button class="pm ${c.mt === k ? 'on' : ''}" data-mt="${k}"><span class="radio"></span>${ic(MT[k][1], 's')}<span class="grow"><b style="display:block">${MT[k][0]}</b><span class="tiny mute">${k === 'desk' ? 'Cash or card on your next visit' : 'Send, then attach the receipt'}</span></span></button>`)}</div></div>
       ${proofNeeded ? h`<div class="box" style="margin-top:12px"><div class="small">Send <b class="num">${egp(q.tot)}</b> to X2 GYM on ${MT[c.mt][0]}.</div><div class="tiny mute" style="margin-top:6px"><span class="badge">Demo</span> The gym's ${MT[c.mt][0]} details appear here.</div>
         ${c.proof ? h`<div class="proof"><img src="${c.proof}" alt="Receipt"><span class="grow small soft">Receipt attached</span><button class="btn sm line" data-proof>Change</button></div>` : h`<button class="btn line block" data-proof style="margin-top:12px">${ic('camera', 's')} Attach receipt</button>`}</div>` : ''}
       <button class="btn red block xl" data-pay style="margin-top:18px" ${(proofNeeded && !c.proof) || q.tot <= 0 ? raw('disabled') : ''}>${proofNeeded ? "I've paid " + egp(q.tot) : 'Place order'}</button>
-      <p class="tiny mute" style="text-align:center;margin-top:10px">${o.kind === 'due' ? 'Reception confirms the payment.' : o.kind === 'cart' ? 'Pick up at reception once paid.' : 'Starts as soon as reception confirms the payment.'}</p>`);
+      <p class="tiny mute" style="text-align:center;margin-top:10px">${o.kind === 'due' ? 'Reception confirms the payment.' : 'Starts as soon as reception confirms the payment.'}</p>`);
     b.onclick = async e => {
-      const s = e.target.closest('[data-start]'); if (s) { c.start = s.dataset.start; pg.draw(); return; }
-      const m = e.target.closest('[data-mt]'); if (m && !m.disabled) { c.mt = m.dataset.mt; pg.draw(); return; }
-      if (e.target.closest('[data-promo]')) { const v = b.querySelector('#promo').value.trim(); c.promo = v; const r = promoCheck(v, o.plan); c.promoOk = r && !r.err; c.promoErr = r && r.err ? r.err : (v ? '' : ''); if (c.promoOk) toast('Code applied'); pg.draw(); return; }
+      const m = e.target.closest('[data-mt]'); if (m) { c.mt = m.dataset.mt; pg.draw(); return; }
       if (e.target.closest('[data-proof]')) { const img = await pickImage(900, .7); if (img) { c.proof = img; pg.draw(); } return; }
       if (e.target.closest('[data-pay]')) {
-        const order = { kind: o.kind, lines: lines.map(l => Object.assign({}, l)), tot: q.tot, sub: q.sub, prAmt: q.prAmt || 0, promo: c.promoOk ? c.promo.toUpperCase() : null, mt: c.mt, proof: proofNeeded ? c.proof : null };
-        if (o.kind === 'plan' && c.start === 'now' && credit && live) order.upgrade = sub.id;
-        if (o.kind === 'locker') order.locker = o.lines[0].ref;
-        const ar = (o.kind === 'due' ? 'سداد متأخرات' : order.lines.filter(l => l.k !== 'credit').map(l => l.d + (l.q > 1 ? ' × ' + l.q : '')).join(' + ')) + ' · ' + N.mt(q.tot) + ' · ' + MT[c.mt][2] + (order.upgrade ? ' · ترقية من النهارده' : '');
+        const order = { kind: o.kind, lines: lines.map(l => Object.assign({}, l)), tot: q.tot, sub: q.sub, mt: c.mt, proof: proofNeeded ? c.proof : null };
+        const ar = (o.kind === 'due' ? 'سداد متأخرات' : order.lines.map(l => l.d + (l.q > 1 ? ' × ' + l.q : '')).join(' + ')) + ' · ' + N.mt(q.tot) + ' · ' + MT[c.mt][2];
         req('pay', ar, order); buzz([20, 40, 20]);
-        if (o.onSent) o.onSent();
         c.sent = order; pg.draw(); pg.el.scrollTop = 0;
       }
     };
@@ -701,152 +648,24 @@ const sentView = (b, order, o) => {
 };
 
 /* ================= sheets & pages from the account ================= */
-const freezeSheet = () => {
-  const st = R.status(me), sub = st.sub;
-  if (st.k === 'frozen') return unfreeze();
-  if (!sub || !['active', 'expiring'].includes(st.k)) return toast('You need an active plan to freeze it.', 'warn');
-  const fi = R.freezeInfo(sub), min = rules().freezeMin || 7;
-  if (!fi.maxDays) { const sh = sheet('Freeze'); sh.set(h`<p class="soft">Your plan has no freeze days. Longer plans include them.</p><button class="btn red block" data-x2>See plans</button>`); sh.b.querySelector('[data-x2]').onclick = () => sh.close(() => plansPage()); return; }
-  if (!fi.leftTimes || fi.leftDays < min) { const sh = sheet('Freeze'); sh.set(h`<p class="soft">You've used the freeze days in this plan.</p>`); return; }
-  const why = ['Travel', 'Injury', 'Exams', 'Work', 'Other'];
-  const d = { off: 0, days: Math.min(Math.max(min, 7), fi.leftDays), why: 'Travel' };
-  const maxOff = Math.max(0, Math.min(13, N.diffD(N.today(), sub.e)));
-  const sh = sheet('Freeze my plan');
-  const paint = () => {
-    const from = N.addD(N.today(), d.off), to = N.addD(from, d.days - 1), newEnd = N.addD(sub.e, d.days);
-    sh.set(h`<p class="small soft">Up to ${pl(fi.leftDays, 'day')} · ${pl(fi.leftTimes, 'freeze', 'freezes')} left · at least ${pl(min, 'day')} at a time</p>
-      <div class="field"><label>From</label><div class="chips">${[...Array(maxOff + 1).keys()].map(i => { const dk = N.addD(N.today(), i); return h`<button class="chip ${i === d.off ? 'on' : ''}" data-off="${i}">${i === 0 ? 'Today' : WD[dOf(dk).getDay()]}<small>${dOf(dk).getDate()}</small></button>`; })}</div></div>
-      <div class="field"><label>Days</label><div class="step"><button data-dd="-1" aria-label="Fewer days">${ic('minus', 's')}</button><input class="inp num" value="${d.days}" readonly aria-label="Days"><button data-dd="1" aria-label="More days">${ic('plus', 's')}</button><span class="small mute">Back on ${fDay(N.addD(to, 1))}</span></div></div>
-      <div class="field"><label>Reason</label><div class="chips">${why.map(x => h`<button class="chip ${d.why === x ? 'on' : ''}" data-why="${x}">${x}</button>`)}</div></div>
-      <div class="alert">${ic('calendar')}<span class="grow"><b>Your plan now ends ${fDate(newEnd, true)}</b><span>Instead of ${fDate(sub.e, true)}</span></span></div>
-      <button class="btn red block xl" data-go>Freeze ${pl(d.days, 'day')}</button>`);
-  };
-  paint();
-  sh.b.onclick = e => {
-    const o = e.target.closest('[data-off]'); if (o) { d.off = +o.dataset.off; paint(); return; }
-    const dd = e.target.closest('[data-dd]'); if (dd) { d.days = Math.max(min, Math.min(fi.leftDays, d.days + +dd.dataset.dd)); paint(); return; }
-    const w = e.target.closest('[data-why]'); if (w) { d.why = w.dataset.why; paint(); return; }
-    if (e.target.closest('[data-go]')) {
-      const from = N.addD(N.today(), d.off), to = N.addD(from, d.days - 1);
-      R.freeze(sub, from, d.days, ({ Travel: 'سفر', Injury: 'إصابة', Exams: 'امتحانات', Work: 'شغل', Other: 'سبب تاني' })[d.why] + ' · من الأبلكيشن', null);
-      buzz(15); sh.close(() => { toast((d.off ? 'Freeze set: ' + fDay(from) : 'Frozen') + ' until ' + fDate(to)); refresh(); });
-    }
-  };
-};
-const unfreeze = async () => {
-  const st = R.status(me), sub = st.sub; if (!sub) return;
-  const z = (sub.fz || []).find(q => q.t >= N.today()); if (!z) return toast('Your plan is not frozen.', 'warn');
-  if (!(await ask(z.f > N.today() ? 'Cancel freeze' : 'Unfreeze now', z.f > N.today() ? 'Your freeze from ' + fDay(z.f) + ' is cancelled and the days go back to you.' : 'Welcome back. Unused freeze days go back to you.', z.f > N.today() ? 'Cancel freeze' : 'Unfreeze'))) return;
-  const n = R.unfreeze(sub); toast(n ? 'Done. ' + pl(n, 'day') + ' back in your plan.' : 'Done'); refresh();
-};
-const guestSheet = () => {
-  const sub = R.status(me).sub, st = R.status(me);
-  const pend = myReqs().filter(r => r.k === 'guest' && r.st === 'new').length;
-  const left = sub && ['active', 'expiring'].includes(st.k) ? Math.max(0, (sub.g || 0) - pend) : 0;
-  const sh = sheet('Bring a guest');
-  if (!left) {
-    sh.set(h`<p class="soft">${sub && sub.g ? "You've used your guest passes." : 'Your plan has no guest passes.'} Your friend can buy a day pass at reception for ${egp((R.plan('day') || { price: 0 }).price)}.</p>${pend ? h`<p class="small mute">${pl(pend, 'invite')} waiting at reception.</p>` : ''}`);
-    return;
-  }
-  const d = { off: 0 };
-  const paint = (nm = '', ph = '') => sh.set(h`<p class="small soft">${pl(left, 'guest pass', 'guest passes')} left. Your guest shows an ID at reception.</p>
-    <form class="form" novalidate autocomplete="off"><div class="field"><label for="g-n">Guest's name</label><input class="inp" id="g-n" name="name" value="${nm}" dir="auto"></div><div class="field"><label for="g-p">Guest's mobile</label><input class="inp num" id="g-p" name="ph" value="${ph}" inputmode="tel" placeholder="01X XXXX XXXX"></div>
-      <div class="field"><label>Day</label><div class="chips">${[0, 1, 2, 3, 4, 5, 6].map(i => { const dk = N.addD(N.today(), i); return h`<button type="button" class="chip ${i === d.off ? 'on' : ''}" data-off="${i}">${i === 0 ? 'Today' : WD[dOf(dk).getDay()]}<small>${dOf(dk).getDate()}</small></button>`; })}</div></div>
-      <div class="err" data-err></div><button class="btn red block xl">Send invite</button></form>`);
-  paint();
-  sh.b.onclick = e => { const o = e.target.closest('[data-off]'); if (o) { const f = sh.b.querySelector('form'); d.off = +o.dataset.off; paint(f.name.value, f.ph.value); } };
-  sh.b.onsubmit = e => {
-    e.preventDefault(); const f = e.target, nm = f.name.value.trim(), ph = N.normPhone(digits(f.ph.value)), err = sh.b.querySelector('[data-err]');
-    if (nm.length < 2) { err.textContent = "Write your guest's name."; return; }
-    if (!N.okPhone(ph)) { err.textContent = 'Use an Egyptian mobile number, 11 digits.'; return; }
-    const dk = N.addD(N.today(), d.off);
-    req('guest', 'ضيف: ' + nm + ' · ' + ph + ' · يوم ' + N.fd(dk), { name: nm, ph, d: dk });
-    const text = "You're my guest at X2 GYM on " + fDay(dk) + '. Show your ID at reception. ' + floorN(me) + ', Nile Corniche, Beni Suef.';
-    sh.close(() => { const s2 = sheet('Invite sent'); s2.set(h`<div class="done"><span class="done-i">${ic('check')}</span><p class="soft">Reception has <bdi>${nm}</bdi> on the list for ${rel(dk).toLowerCase() === 'today' ? 'today' : fDay(dk)}.</p></div><a class="btn line block" href="${'https://wa.me/2' + ph + '?text=' + encodeURIComponent(text)}" target="_blank" rel="noopener">${ic('wa', 's')} Tell them on WhatsApp</a>`); refresh(); });
-  };
-};
-const transferSheet = () => {
-  const st = R.status(me), sub = st.sub;
-  if (!sub || !['active', 'expiring', 'frozen'].includes(st.k) || !['time', 'sess'].includes(sub.k)) return toast('You need an active plan to transfer it.', 'warn');
-  if (myReqs().some(r => r.k === 'transfer' && r.st === 'new')) return toast('Your transfer request is with reception.', 'warn');
-  const sh = sheet('Transfer my plan');
-  sh.set(h`<p class="small soft">The rest of your plan (${sub.n != null ? pl(Math.max(0, st.left.sess), 'visit') : pl(Math.max(0, st.left.days), 'day')}) moves to a friend. Transfer fee: ${egp(rules().transferFee)}.</p>
-    <form class="form" novalidate autocomplete="off"><div class="field"><label for="t-n">Friend's full name</label><input class="inp" id="t-n" name="name" dir="auto"></div><div class="field"><label for="t-p">Friend's mobile</label><input class="inp num" id="t-p" name="ph" inputmode="tel" placeholder="01X XXXX XXXX"></div><div class="err" data-err></div><button class="btn red block xl">Send request</button><p class="tiny mute" style="text-align:center">Reception calls you both to finish it.</p></form>`);
-  sh.b.onsubmit = e => {
-    e.preventDefault(); const f = e.target, nm = f.name.value.trim(), ph = N.normPhone(digits(f.ph.value)), err = sh.b.querySelector('[data-err]');
-    if (nm.length < 3 || !/\s/.test(nm)) { err.textContent = "Write your friend's first and last name."; return; }
-    if (!N.okPhone(ph)) { err.textContent = 'Use an Egyptian mobile number, 11 digits.'; return; }
-    req('transfer', 'تحويل الاشتراك لـ ' + nm + ' · ' + ph + ' · رسوم ' + N.mt(rules().transferFee), { name: nm, ph, sub: sub.id });
-    sh.close(() => { doneSheet('Request sent', 'Reception will call you and ' + nm + ' to finish the transfer.'); refresh(); });
-  };
-};
-const cancelPlanSheet = () => {
-  if (myReqs().some(r => r.k === 'cancel' && r.st === 'new')) return toast('Your request is with reception.', 'warn');
-  const why = ['Moving away', 'Health', 'Price', 'Schedule', 'Other']; let w = null;
-  const sh = sheet('Cancel membership');
-  const paint = () => sh.set(h`<p class="small soft">Sorry to see you go. Refunds follow the gym's policy, and reception will call you.</p><div class="chips">${why.map(x => h`<button class="chip ${w === x ? 'on' : ''}" data-w="${x}">${x}</button>`)}</div><textarea class="inp" placeholder="Anything we should know? (optional)" dir="auto"></textarea><button class="btn danger block xl" data-go ${w ? '' : raw('disabled')}>Send request</button>`);
-  paint();
-  sh.b.onclick = e => {
-    const b = e.target.closest('[data-w]'); if (b) { const t = sh.b.querySelector('textarea').value; w = b.dataset.w; paint(); sh.b.querySelector('textarea').value = t; return; }
-    if (e.target.closest('[data-go]')) { const t = sh.b.querySelector('textarea').value.trim(); req('cancel', 'إلغاء الاشتراك · ' + ({ 'Moving away': 'هيعزّل', Health: 'صحة', Price: 'السعر', Schedule: 'المواعيد', Other: 'سبب تاني' })[w] + (t ? ' · ' + t : '')); sh.close(() => { doneSheet('Request sent', 'Reception will call you about your membership.'); refresh(); }); }
-  };
-};
-const lockerSheet = () => {
-  const cur = R.ix().lk.get(me.id);
-  const held = new Set(myReqs().concat(S().reqs).filter(r => r.k === 'pay' && r.st === 'new' && r.o && r.o.locker).map(r => r.o.locker));
-  const free = S().lockers.filter(l => l.b === me.b && l.z === me.g && l.st === 'free' && !held.has(l.id));
-  const mine = myReqs().find(r => r.k === 'pay' && r.st === 'new' && r.o && r.o.kind === 'locker');
-  const sh = sheet('Locker'); let per = 0;
-  if (mine) { sh.set(h`<p class="soft">Your locker order is waiting for reception to confirm the payment.</p>`); return; }
-  if (!cur && !free.length) { sh.set(h`<p class="soft">All lockers on your floor are taken right now. Ask reception to add you to the list.</p>`); return; }
-  const lk = cur || free[0];
-  const paint = () => {
-    const P = LOCK_PER[per], base = cur && cur.until >= N.today() ? cur.until : N.addD(N.today(), -1), until = N.addD(base, P[0]);
-    sh.set(h`${cur ? h`<div class="alert">${ic('locker')}<span class="grow"><b>Locker ${cur.no}</b><span>${cur.until >= N.today() ? 'Until ' : 'Ended '}${fDate(cur.until, true)}</span></span></div>` : h`<p class="small soft">${pl(free.length, 'locker')} free on your floor. We hold locker <b class="num">${lk.no}</b> for you.</p>`}
-      <div class="field"><label>${cur ? 'Extend by' : 'Rent for'}</label><div class="pick" style="grid-template-columns:repeat(3,1fr)">${LOCK_PER.map((x, i) => h`<button class="${i === per ? 'on' : ''}" data-per="${i}">${x[2]}<br><span class="tiny mute num">${egp(x[1])}</span></button>`)}</div></div>
-      <div class="small mute">Until ${fDate(until, true)}</div><button class="btn red block xl" data-go>Continue · ${egp(P[1])}</button>`);
-  };
-  paint();
-  sh.b.onclick = e => {
-    const p = e.target.closest('[data-per]'); if (p) { per = +p.dataset.per; paint(); return; }
-    if (e.target.closest('[data-go]')) { const P = LOCK_PER[per], base = cur && cur.until >= N.today() ? cur.until : N.addD(N.today(), -1), until = N.addD(base, P[0]); sh.close(() => checkoutPage({ kind: 'locker', lines: [{ k: 'locker', ref: lk.id, d: 'لوكر ' + lk.no + ' · ' + P[3], q: 1, p: P[1], t: P[1], until }] })); }
-  };
-};
-const shopPage = () => {
-  const cart = new Map();
-  const pg = openPage('Shop', b => {
-    const prods = S().prods.filter(p => p.on);
-    const n = N.sum([...cart.values()]), tot = N.sum([...cart.entries()], ([id, q]) => R.prod(id).price * q);
-    N.set(b, h`<div class="row" style="margin-bottom:6px"><h1 class="h1 grow">Shop</h1></div><p class="small soft" style="margin-bottom:16px">Order here, pick up at reception.</p>
-      <div class="shop">${prods.map(p => { const q = cart.get(p.id) || 0, out = p.qty <= 0; return h`<div class="prod"><img src="assets/img/${p.img}" alt="" loading="lazy"><div class="prod-b"><b>${p.en}</b><div class="row"><span class="p num grow">${egp(p.price)}</span></div>${out ? h`<span class="tag">Sold out</span>` : q ? h`<div class="qty"><button data-q="${p.id}|-1" aria-label="Remove one">${ic('minus', 's')}</button><b class="num">${q}</b><button data-q="${p.id}|1" aria-label="Add one" ${q >= p.qty ? raw('disabled style="opacity:.3"') : ''}>${ic('plus', 's')}</button></div>` : h`<button class="btn sm line" data-q="${p.id}|1">Add</button>`}</div></div>`; })}</div>
-      ${n ? h`<div class="cartbar"><button class="btn red block xl" data-co>Checkout · ${pl(n, 'item')} · ${egp(tot)}</button></div>` : ''}`);
-    b.onclick = e => {
-      const q = e.target.closest('[data-q]'); if (q && !q.disabled) { const [id, d] = q.dataset.q.split('|'); const p = R.prod(id); const v = Math.max(0, Math.min(p.qty, (cart.get(id) || 0) + +d)); if (v) cart.set(id, v); else cart.delete(id); buzz(8); pg.draw(); return; }
-      if (e.target.closest('[data-co]')) checkoutPage({ kind: 'cart', lines: [...cart.entries()].map(([id, q]) => { const p = R.prod(id); return { k: 'prod', ref: id, d: p.n, q, p: p.price, t: p.price * q }; }), onSent: () => cart.clear() });
-    };
-  }, { bar: true });
-};
 const paymentsPage = () => openPage('Payments', b => {
   const invs = R.invsOf(me).filter(i => i.st !== 'void').slice().sort(N.by('at', -1));
   const pend = pendingOrders();
-  N.set(b, h`${pend.length ? h`<div class="lbl" style="margin-bottom:10px">Waiting for confirmation</div><div class="list" style="margin-bottom:22px">${pend.map(r => h`<div class="li"><span class="li-i">${ic('clock', 's')}</span><div class="grow"><div class="t1">${orderTitle(r.o)}</div><div class="t2">${MT[r.o.mt][0]} · ${ago(r.at)}</div></div><span class="v num">${egp(r.o.tot)}</span></div>`)}</div>` : ''}
+  N.set(b, h`${pend.length ? h`<div class="lbl" style="margin-bottom:10px">Waiting for confirmation</div><div class="list" style="margin-bottom:22px">${pend.map(r => h`<div class="li" style="align-items:flex-start"><span class="li-i">${ic('clock', 's')}</span><div class="grow"><div class="t1">${orderTitle(r.o)}</div><div class="t2">${MT[r.o.mt][0]} · ${ago(r.at)}</div><button class="btn sm ghost" data-wd="${r.id}" style="padding:0;margin-top:6px">Cancel</button></div><span class="v num">${egp(r.o.tot)}</span></div>`)}</div>` : ''}
     <div class="lbl" style="margin-bottom:10px">Receipts</div>${invs.length ? h`<div class="list">${invs.map(i => { const due = R.due(i); return h`<button class="li" data-inv="${i.id}"><span class="li-i">${ic('receipt', 's')}</span><span class="grow"><span class="t1 ell" style="display:block">${i.lines.map(lineN).join(' + ')}</span><span class="t2" style="display:block">#${i.no} · ${fDate(i.at, true)}${due ? ' · ' + egp(due) + ' due' : ''}</span></span><span class="v num">${egp(i.tot)}</span></button>`; })}</div>` : h`<div class="card">${empty('receipt', 'No payments yet')}</div>`}`);
-  b.onclick = e => {
+  b.onclick = async e => {
+    const w = e.target.closest('[data-wd]');
+    if (w) { if (!(await ask('Cancel payment', 'Reception will not confirm it. If you already sent the money, talk to reception.', 'Cancel payment', true))) return; N.tx(s => { const r = s.reqs.find(x => x.id === w.dataset.wd); if (r && r.st === 'new') { r.st = 'no'; r.why = 'سحبه العضو من الأبلكيشن'; r.by = 'app'; r.at2 = N.now(); } }); toast('Payment cancelled'); refresh(); return; }
     const x = e.target.closest('[data-inv]'); if (!x) return; const i = S().invs.find(v => v.id === x.dataset.inv); const pays = R.paysOf(i), due = R.due(i);
     const sh = sheet('Receipt #' + i.no);
     sh.set(h`<div class="row"><img src="${IMG}mark-160.webp" alt="X2" style="height:22px;width:auto"><span class="grow"></span><span class="small mute">${fDate(i.at, true)} · ${fTs(i.at)}</span></div>
-      <div class="sum">${i.lines.map(l => h`<div class="r"><span>${lineN(l)}${l.q > 1 ? ' × ' + l.q : ''}</span><span class="num">${egp(l.t)}</span></div>`)}${i.prAmt ? h`<div class="r disc"><span>Code ${i.promo || ''}</span><span class="num">−${egp(i.prAmt)}</span></div>` : ''}${i.disc ? h`<div class="r disc"><span>Discount</span><span class="num">−${egp(i.disc)}</span></div>` : ''}<div class="r tot"><span>Total</span><span class="num">${egp(i.tot)}</span></div>
+      <div class="sum">${i.lines.map(l => h`<div class="r"><span>${lineN(l)}${l.q > 1 ? ' × ' + l.q : ''}</span><span class="num">${egp(l.t)}</span></div>`)}${(i.prAmt || 0) + (i.disc || 0) ? h`<div class="r disc"><span>Discount</span><span class="num">−${egp((i.prAmt || 0) + (i.disc || 0))}</span></div>` : ''}<div class="r tot"><span>Total</span><span class="num">${egp(i.tot)}</span></div>
       ${pays.map(p => h`<div class="r"><span>${p.a < 0 ? 'Refund' : 'Paid'} · ${(MT[p.mt] || [p.mt])[0]} · ${fDate(p.at)}</span><span class="num">${egp(p.a)}</span></div>`)}${due ? h`<div class="r" style="color:#ff6b6b"><span>Still due</span><span class="num">${egp(due)}</span></div>` : ''}</div>
       ${due ? h`<button class="btn red block" data-pd>Pay ${egp(due)}</button>` : ''}`);
     const pd = sh.b.querySelector('[data-pd]'); if (pd) pd.onclick = () => sh.close(() => payDue());
   };
 });
 const payDue = () => { if (pendingOrders().some(r => r.o && r.o.kind === 'due')) return toast('Your payment is already with reception.', 'warn'); if (!R.balance(me).due) return toast('Nothing due. You are all set.'); checkoutPage({ kind: 'due' }); };
-const requestsPage = () => openPage('My requests', b => {
-  const rs = myReqs().slice().sort(N.by('at', -1));
-  N.set(b, rs.length ? h`<div class="list">${rs.map(r => h`<div class="li" style="align-items:flex-start"><span class="li-i">${ic(r.k === 'pay' ? 'wallet' : r.k === 'guest' ? 'userplus' : r.k === 'issue' ? 'wrench' : r.k === 'feedback' ? 'star' : 'list', 's')}</span><div class="grow"><div class="t1">${REQ_EN[r.k] || 'Request'}${r.k === 'pay' && r.o ? ' · ' + egp(r.o.tot) : ''}</div><div class="t2">${r.k === 'pay' && r.o ? orderTitle(r.o) + ' · ' : r.k === 'guest' && r.o ? h`<bdi>${r.o.name}</bdi> · ${fDay(r.o.d)} · ` : ''}${ago(r.at)}</div>${r.st === 'no' && r.why ? h`<div class="t2" style="color:#ff6b6b"><bdi>${r.why}</bdi></div>` : ''}${r.st === 'new' && ['pay', 'guest', 'transfer', 'cancel', 'program'].includes(r.k) ? h`<button class="btn sm ghost" data-wd="${r.id}" style="padding:0;margin-top:6px">Withdraw</button>` : ''}</div><span class="st ${r.st === 'new' ? 'warn' : r.st === 'done' ? 'ok' : 'bad'}">${r.st === 'new' ? 'Waiting' : r.st === 'done' ? 'Done' : 'Declined'}</span></div>`)}</div>` : h`<div class="card">${empty('list', 'No requests', 'Anything you ask from the app shows up here.')}</div>`);
-  b.onclick = async e => { const w = e.target.closest('[data-wd]'); if (!w) return; if (!(await ask('Withdraw request', 'Reception will not act on it.', 'Withdraw', true))) return; N.tx(s => { const r = s.reqs.find(x => x.id === w.dataset.wd); if (r && r.st === 'new') { r.st = 'no'; r.why = 'سحبه العضو من الأبلكيشن'; r.by = 'app'; r.at2 = N.now(); } }); toast('Request withdrawn'); refresh(); };
-});
 const notifsPage = () => {
   const pg = openPage('Notifications', b => {
     const items = feed(), seen = +localStorage.getItem(seenKey()) || 0;
@@ -855,33 +674,37 @@ const notifsPage = () => {
   pg.bye = () => { try { localStorage.setItem(seenKey(), String(N.now())); } catch (e) { } };
 };
 const profilePage = () => openPage('Profile', b => {
-  const d = { goal: me.goal, en: (me.em && me.em.n) || '', ep: (me.em && me.em.p) || '', med: me.med || '' };
+  const d = { goal: me.goal, med: me.med || '' };
   const paint = () => {
     N.set(b, h`<div class="row" style="gap:16px">${av(me, 'l')}<div class="grow"><div class="h3"><bdi>${me.name}</bdi></div><div class="small mute num" style="margin-top:4px">#${me.no} · ${floorN(me)}</div><button class="btn sm line" data-photo style="margin-top:10px">${ic('camera', 's')} ${me.photo ? 'Change photo' : 'Add photo'}</button></div></div>
-      <div class="list" style="margin-top:18px"><div class="li"><div class="grow"><div class="t2">Mobile</div><div class="t1 num">${N.fph ? N.fph(me.ph) : me.ph}</div></div><button class="btn sm line" data-chph>Change</button></div><div class="li"><div class="grow"><div class="t2">Member since</div><div class="t1">${fDate(me.joined, true)}</div></div></div></div>
+      <div class="list" style="margin-top:18px"><div class="li"><div class="grow"><div class="t2">Mobile</div><div class="t1 num">${N.fph ? N.fph(me.ph) : me.ph}</div></div></div><div class="li"><div class="grow"><div class="t2">Member since</div><div class="t1">${fDate(me.joined, true)}</div></div></div></div>
       <form class="form" style="margin-top:22px" novalidate>
         <div class="field"><label>Goal</label><div class="pick">${GOALS.map(x => h`<button type="button" class="${d.goal === x[0] ? 'on' : ''}" data-goal="${x[0]}">${x[1]}</button>`)}</div></div>
-        <div class="field"><label for="p-en">Emergency contact</label><input class="inp" id="p-en" name="en" value="${d.en}" placeholder="Name" dir="auto"><input class="inp num" name="ep" value="${d.ep}" placeholder="Mobile" inputmode="tel"></div>
         <div class="field"><label for="p-med">Injuries or health notes</label><textarea class="inp" id="p-med" name="med" placeholder="Only your coach and the manager see this" dir="auto">${d.med}</textarea></div>
-        <div class="err" data-err></div><button class="btn red block xl">Save</button></form>
-      <p class="tiny mute" style="text-align:center;margin-top:12px">To change your name, visit reception with your ID.</p>`);
+        <button class="btn red block xl">Save</button></form>
+      <p class="tiny mute" style="text-align:center;margin-top:12px">To change your name or mobile, visit reception with your ID.</p>`);
   };
   paint();
   b.onclick = async e => {
     const g = e.target.closest('[data-goal]'); if (g) { d.goal = g.dataset.goal; b.querySelectorAll('[data-goal]').forEach(x => x.classList.toggle('on', x === g)); return; }
     if (e.target.closest('[data-photo]')) { const img = await pickImage(480, .8); if (img) { R.editMember(me, { photo: img }, 'member.photo'); me = R.mem(me.id); toast('Photo saved'); paint(); } return; }
-    if (e.target.closest('[data-chph]')) {
-      const sh = sheet('Change mobile'); sh.set(h`<form class="form" novalidate><div class="field"><label for="n-ph">New mobile</label><input class="inp num" id="n-ph" name="ph" inputmode="tel" placeholder="01X XXXX XXXX"></div><div class="err" data-err></div><button class="btn red block xl">Send request</button><p class="tiny mute" style="text-align:center">Reception confirms the change with you first.</p></form>`);
-      sh.b.onsubmit = ev => { ev.preventDefault(); const ph = N.normPhone(digits(ev.target.ph.value)); if (!N.okPhone(ph)) { sh.b.querySelector('[data-err]').textContent = 'Use an Egyptian mobile number, 11 digits.'; return; } req('profile', 'تغيير الموبايل إلى ' + ph); sh.close(() => toast('Sent. Reception will confirm.')); };
-    }
   };
   b.onsubmit = e => {
-    e.preventDefault(); const f = e.target, ep = N.normPhone(digits(f.ep.value)), en = f.en.value.trim();
-    if (ep && !N.okPhone(ep)) { b.querySelector('[data-err]').textContent = 'Check the emergency mobile number.'; return; }
-    R.editMember(me, { goal: d.goal, em: en || ep ? { n: en, p: ep } : null, med: f.med.value.trim() }, 'member.edit');
+    e.preventDefault();
+    R.editMember(me, { goal: d.goal, med: e.target.med.value.trim() }, 'member.edit');
     me = R.mem(me.id); toast('Saved');
   };
 });
+const gymPage = () => openPage('Hours and location', b => {
+  const br = R.branch(me.b), order = [6, 0, 1, 2, 3, 4, 5], groups = [];
+  order.forEach(wd => { const x = br.hours[wd], k = x ? x.join('-') : 'closed', g = groups[groups.length - 1]; if (g && g.k === k) g.d.push(wd); else groups.push({ k, d: [wd], x }); });
+  const dayRange = d => d.length === 1 ? WD[d[0]] : WD[d[0]] + ' – ' + WD[d[d.length - 1]];
+  N.set(b, h`<div class="card tight"><img src="${IMG}classes.webp" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover"><div style="padding:16px"><div class="eb">Beni Suef</div><div class="h2" style="margin-top:8px">Nile Corniche</div><p class="small soft" style="margin-top:6px">Full address and map at opening.</p></div></div>
+    <div class="sec"><div class="sec-h"><span class="lbl">Hours</span><span class="st ${R.isOpen(me.b) ? 'ok' : ''}">${R.isOpen(me.b) ? 'Open now' : 'Closed now'}</span></div><div class="card"><div class="sum">${groups.map(g => h`<div class="r"><span>${dayRange(g.d)}</span><span class="num">${g.x ? fMin(g.x[0]) + ' – ' + fMin(g.x[1]) : 'Closed'}</span></div>`)}</div><p class="tiny mute" style="margin-top:10px">Both floors keep the same hours.</p></div></div>
+    <div class="sec"><div class="sec-h"><span class="lbl">Floors</span></div><div class="list">${R.floors(me.b).map(f => h`<div class="li"><span class="li-i">${ic('building', 's')}</span><div class="grow"><div class="t1">${f.en}</div><div class="t2">${f.id === 'f' ? 'Ground floor · a private floor, just for ladies' : 'First floor'}</div></div></div>`)}</div></div>
+    <div class="sec"><a class="btn line block xl" href="https://m.me/x2gym.benisuef" target="_blank" rel="noopener">${ic('msg', 's')} Message us</a></div>`);
+});
+
 const issueSheet = () => {
   const fl = R.floorOf(me);
   const eqs = S().eq.filter(e => e.b === me.b && e.fl === fl);
@@ -906,45 +729,24 @@ const issueSheet = () => {
     }
   };
 };
-const feedbackSheet = () => {
-  let n = 0; const sh = sheet('Rate your visit');
-  const paint = txt => sh.set(h`<div class="stars">${[1, 2, 3, 4, 5].map(i => h`<button class="${i <= n ? 'on' : ''}" data-s="${i}" aria-label="${pl(i, 'star')}">${ic('star')}</button>`)}</div><textarea class="inp" placeholder="What should we keep, or fix? (optional)" dir="auto">${txt || ''}</textarea><button class="btn red block xl" data-go ${n ? '' : raw('disabled')}>Send</button>`);
-  paint();
-  sh.b.onclick = e => {
-    const s = e.target.closest('[data-s]'); if (s) { const t = sh.b.querySelector('textarea').value; n = +s.dataset.s; buzz(8); paint(t); return; }
-    if (e.target.closest('[data-go]')) { const t = sh.b.querySelector('textarea').value.trim(); req('feedback', 'تقييم ' + n + '/5' + (t ? ' · ' + t : ''), { stars: n }); sh.close(() => toast('Thank you. It goes straight to the manager.')); }
-  };
-};
-const gymPage = () => openPage('Hours and location', b => {
-  const br = R.branch(me.b), order = [6, 0, 1, 2, 3, 4, 5], groups = [];
-  order.forEach(wd => { const x = br.hours[wd], k = x ? x.join('-') : 'closed', g = groups[groups.length - 1]; if (g && g.k === k) g.d.push(wd); else groups.push({ k, d: [wd], x }); });
-  const dayRange = d => d.length === 1 ? WD[d[0]] : WD[d[0]] + ' – ' + WD[d[d.length - 1]];
-  N.set(b, h`<div class="card tight"><img src="${IMG}classes.webp" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover"><div style="padding:16px"><div class="eb">Beni Suef</div><div class="h2" style="margin-top:8px">Nile Corniche</div><p class="small soft" style="margin-top:6px">Full address and map at opening.</p></div></div>
-    <div class="sec"><div class="sec-h"><span class="lbl">Hours</span><span class="st ${R.isOpen(me.b) ? 'ok' : ''}">${R.isOpen(me.b) ? 'Open now' : 'Closed now'}</span></div><div class="card"><div class="sum">${groups.map(g => h`<div class="r"><span>${dayRange(g.d)}</span><span class="num">${g.x ? fMin(g.x[0]) + ' – ' + fMin(g.x[1]) : 'Closed'}</span></div>`)}</div><p class="tiny mute" style="margin-top:10px">Both floors keep the same hours.</p></div></div>
-    <div class="sec"><div class="sec-h"><span class="lbl">Floors</span></div><div class="list">${R.floors(me.b).map(f => h`<div class="li"><span class="li-i">${ic('building', 's')}</span><div class="grow"><div class="t1">${f.en}</div><div class="t2">${f.id === 'f' ? 'Ground floor · a private floor, just for ladies' : 'First floor'}</div></div></div>`)}</div></div>
-    <div class="sec"><a class="btn line block xl" href="https://m.me/x2gym.benisuef" target="_blank" rel="noopener">${ic('msg', 's')} Message us</a></div>`);
-});
 const rulesPage = () => openPage('Gym rules', b => {
   const r = rules();
-  const items = [['qr', 'Your entry code', 'It changes every ' + R.WIN + ' seconds, so screenshots don\'t work. Your membership is for you only.'], ['calendar', 'Classes', 'Cancel at least ' + pl(r.lateCancel, 'hour') + ' before. ' + r.strikes + ' no-shows pause booking for ' + pl(r.strikeDays, 'day') + '.'], ['snow', 'Freezing', 'At least ' + pl(r.freezeMin, 'day') + ' at a time, up to what your plan allows.'], ['userplus', 'Guests', 'Guests use your plan\'s guest passes and show an ID at reception.'], ['swap', 'Transfers', 'You can pass the rest of your plan to a friend for ' + egp(r.transferFee) + '.'], ['shield', "Ladies' floor", 'A private floor, just for ladies.']];
+  const items = [['qr', 'Your entry code', 'It changes every ' + R.WIN + ' seconds, so screenshots don\'t work. Your membership is for you only.'], ['calendar', 'Classes', 'Cancel at least ' + pl(r.lateCancel, 'hour') + ' before. ' + r.strikes + ' no-shows pause booking for ' + pl(r.strikeDays, 'day') + '.'], ['userplus', 'Guests', 'Guests use your plan\'s guest passes and show an ID at reception.'], ['swap', 'Transfers', 'At reception, you can pass the rest of your plan to a friend for ' + egp(r.transferFee) + '.'], ['shield', "Ladies' floor", 'A private floor, just for ladies.']];
   N.set(b, h`<div class="list">${items.map(x => h`<div class="li" style="align-items:flex-start"><span class="li-i">${ic(x[0], 's')}</span><div class="grow"><div class="t1">${x[1]}</div><div class="t2" style="line-height:1.5">${x[2]}</div></div></div>`)}</div>`);
 });
-
 /* ================= global actions ================= */
 const ACT = {
   classes: () => goTab('classes'), workout: () => { trainSeg = 'workout'; goTab('train'); }, coach: () => { trainSeg = 'coach'; backAll(() => goTab('train')); },
-  guest: guestSheet, freeze: freezeSheet, unfreeze, renew: arg => plansPage(arg), shop: shopPage, locker: lockerSheet, qr: qrSheet, notifs: notifsPage, mybk: myBookings,
-  paydue: payDue, requests: requestsPage, payments: paymentsPage, membership: membershipPage, profile: profilePage, transfer: transferSheet, cancelplan: cancelPlanSheet,
-  issue: issueSheet, feedback: feedbackSheet, gym: gymPage, rules: rulesPage, logw: logWeight, ptbook: ptBookSheet, ptbuy: arg => ptBuyPage(arg),
+  renew: arg => plansPage(arg), progress: progressPage, issue: issueSheet, rules: rulesPage, qr: qrSheet, notifs: notifsPage, mybk: myBookings,
+  paydue: payDue, payments: paymentsPage, membership: membershipPage, profile: profilePage,
+  gym: gymPage, logw: logWeight, ptbook: ptBookSheet, ptbuy: arg => ptBuyPage(arg),
   askprog: () => { if (myReqs().some(r => r.k === 'program' && r.st === 'new')) return toast('You already asked. A coach will reach out.', 'warn'); req('program', 'عايز برنامج تمرين' + (myProg() ? ' جديد' : '') + ' · هدفه: ' + (me.goal || '—')); toast('Sent. A coach will set up your program.'); refresh(); },
-  share: async () => { const text = 'Train with me at X2 GYM, Beni Suef. Use my code X2-' + me.no + ' for 10% off your first plan.'; if (navigator.share) { try { await navigator.share({ text }); } catch (e) { } } else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); },
   install: async () => { if (installEvt) { installEvt.prompt(); installEvt = null; return; } const sh = sheet('Install the app'); sh.set(h`<p class="soft">On iPhone, tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. On Android, open the browser menu and tap <b>Install app</b>.</p>`); },
   signout: async () => { if (!(await ask('Sign out', 'You can sign back in with your member number and mobile.', 'Sign out'))) return; try { localStorage.removeItem(SK); } catch (e) { } location.replace('member.html'); },
-  delete: async () => { if (myReqs().some(r => r.k === 'delete' && r.st === 'new')) return toast('Your request is with reception.', 'warn'); if (!(await ask('Delete my account', 'Reception will confirm with you, then delete your account and data. Any active plan ends.', 'Send request', true))) return; req('delete', 'طلب حذف الحساب والبيانات'); toast('Sent. Reception will confirm with you.'); },
 };
 document.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (!a || !me) return; const f = ACT[a.dataset.act]; if (f) { e.preventDefault(); f(a.dataset.arg); } });
 
-const VIEWS = { home, classes, train, progress, me: account };
+const VIEWS = { home, classes, train, me: account };
 
 /* ================= boot ================= */
 (async () => {

@@ -5,7 +5,7 @@ Full system for **X2 GYM** in Beni Suef: men's floor upstairs, ladies' floor on 
 - `index.html` — overview page
 - `app.html` — staff system (front desk per floor, members, money and shifts, classes, PT, leads, messages, lockers, equipment, team, reports, security, settings)
 - `coach.html` — coach app (today, clients with programs and logged sets, program builder, earnings)
-- `member.html` — member app (rotating QR card, workout logging, classes, progress, requests)
+- `member.html` — member app, kept to the essentials (rotating QR entry card, plan status, renew and pay, classes, workout from the coach, progress)
 - `gate.html` — check-in screen for each floor entrance (paired with a manager PIN)
 
 Demo PINs: owner `1234` · manager `1111` · men's reception `2222` · ladies' reception `3333` · coach `6001` · ladies' coach `6006`.
