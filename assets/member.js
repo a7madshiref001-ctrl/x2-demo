@@ -288,13 +288,8 @@ const alerts = () => {
   const pend = pendingOrders(), nx = sub && R.nextSub(me, sub);
   if (pend.length) out.push({ i: 'clock', tone: 'warn', t: 'Payment under review', s: pend.length > 1 ? pend.length + ' orders waiting' : orderTitle(pend[0].o), act: 'payments', a: 'View' });
   const bal = R.balance(me); if (bal.due) out.push({ i: 'wallet', t: egp(bal.due) + ' due', s: bal.next ? 'By ' + fDate(bal.next) : 'Pay any time', act: 'paydue', a: 'Pay' });
-  const planPending = pend.some(r => r.o && ['plan'].includes(r.o.kind));
+  /* renewing lives on the entry card itself, so no renew alert here */
   if (nx) out.push({ i: 'calendar', tone: 'ok', t: 'Next plan starts ' + fDate(nx.s), s: planN(R.plan(nx.p)) });
-  else if (!planPending) {
-    if (st.k === 'expiring') out.push({ i: 'renew', tone: 'warn', t: sub.n != null && st.left.sess <= rules().lowSess ? pl(Math.max(0, st.left.sess), 'visit') + ' left' : 'Ends in ' + pl(st.left.days, 'day'), s: planN(p), act: 'renew', a: 'Renew' });
-    if (['expired', 'used'].includes(st.k)) out.push({ i: 'renew', t: 'Your plan has ended', s: 'Renew to keep training', act: 'renew', a: 'Renew' });
-    if (st.k === 'none') out.push({ i: 'ticket', t: 'No active plan', s: 'Pick a plan to get in', act: 'renew', a: 'Plans' });
-  }
   if (st.k === 'future') out.push({ i: 'calendar', tone: 'ok', t: 'Your plan starts ' + fDate(sub.s), s: planN(p) });
   if (me.strikes && me.strikes.until && me.strikes.until >= N.today()) out.push({ i: 'ban', t: 'Class booking paused', s: 'Until ' + fDate(me.strikes.until) + ' after missed classes' });
   return out;
@@ -304,17 +299,37 @@ const alertRow = a => h`<button class="alert ${a.tone || ''}" ${a.act ? raw('dat
 const nextBk = () => (R.ix().bksM.get(me.id) || []).filter(x => ['in', 'wait'].includes(x.st)).map(x => { const sl = R.slot(x.sl); return { x, sl, at: N.parse(x.d) + sl.tm * N.MIN }; }).filter(o => o.at + o.sl.dur * N.MIN > N.now()).sort(N.by('at'))[0];
 const nextPt = () => (R.ix().pt.get(me.id) || []).filter(x => x.st === 'plan' && x.at > N.now() - N.HOUR).sort(N.by('at'))[0];
 
+/* "How busy is it?" — now, and the usual crowd later today; both on the floor's capacity, so the colors agree */
+const LV = [['Quiet', 'ok'], ['Steady', 'warn'], ['Busy', 'bad']];
+const lvOf = r => r < .35 ? 0 : r < .7 ? 1 : 2;
 const liveCard = () => {
-  const b = me.b, fl = R.floorOf(me), F = R.floor(fl, b), inside = R.inside(b, N.now(), fl).length, cap = F.cap || 1;
-  const load = inside / cap, open = R.isOpen(b);
-  const lvl = !open ? 'Closed' : load < .35 ? 'Quiet' : load < .7 ? 'Steady' : 'Busy';
-  const hrs = new Array(24).fill(0);
-  for (let k = 1; k <= 4; k++) { const s0 = N.bdStart() - k * 7 * N.DAY; S().ins.forEach(x => { if (!x.v && x.b === b && R.recFl(x) === fl && x.t >= s0 && x.t < s0 + N.DAY) hrs[new Date(x.t).getHours()]++; }); }
-  const avg = hrs.map(x => x / 4), cur = new Date().getHours(), span = [...Array(17).keys()].map(i => i + 7), mx = Math.max(1, ...avg);
-  const best = span.filter(x => x > cur).sort((a, c) => avg[a] - avg[c])[0];
-  return h`<section class="card"><div class="row"><div class="grow"><div class="lbl">${F.en} · Live</div><div class="h3" style="margin-top:8px">${lvl}${open ? h` <span class="mute small" style="font-weight:600">· ${inside} of ${cap} inside</span>` : ''}</div></div><span class="st ${!open ? '' : load < .35 ? 'ok' : load < .7 ? 'warn' : 'bad'}">${open ? 'Open' : 'Closed'}</span></div>
-    <div class="occ" aria-hidden="true">${span.map(x => h`<i class="${x === cur ? 'now' : ''}" style="height:${Math.max(6, avg[x] / mx * 100).toFixed(0)}%"></i>`)}</div>
-    <div class="occ-x tiny mute"><span>7 am</span><span>3 pm</span><span>11 pm</span></div>${best != null && open ? h`<div class="small soft" style="margin-top:10px">Quietest later today: around ${fMin(best * 60)}</div>` : ''}</section>`;
+  const b = me.b, br = R.branch(b), fl = R.floorOf(me), F = R.floor(fl, b), inside = R.inside(b, N.now(), fl).length, cap = F.cap || 1;
+  const open = R.isOpen(b), now = lvOf(inside / cap), auto = rules().autoOut * N.MIN;
+  /* today's opening window in minutes; after midnight we are still in yesterday's window */
+  const d = new Date(), wd = d.getDay(), hp = br.hours[(wd + 6) % 7];
+  let mn = d.getHours() * 60 + d.getMinutes(), win = br.hours[wd];
+  if (hp && hp[1] > 1440 && mn < hp[1] - 1440) { mn += 1440; win = hp; }
+  /* the usual crowd at half past each hour: the same weekday over the last 4 weeks */
+  const past = [1, 2, 3, 4].map(k => { const s0 = N.bdStart() - k * 7 * N.DAY; return { mid: new Date(s0).setHours(0, 0, 0, 0), list: S().ins.filter(x => !x.v && x.b === b && R.recFl(x) === fl && x.t >= s0 && x.t < s0 + N.DAY) }; });
+  const usual = hh => Math.round(past.reduce((a, p) => { const ts = p.mid + hh * N.HOUR + 30 * N.MIN; return a + p.list.filter(x => x.t <= ts && ts < (x.o || x.t + auto)).length; }, 0) / past.length);
+  const openHrs = win ? [...Array(Math.ceil((win[1] - win[0]) / 60)).keys()].map(i => Math.floor(win[0] / 60) + i) : [];
+  const ahead = openHrs.filter(hh => hh * 60 > (open ? mn : Math.max(mn, win[0] - 60)));
+  const next = ahead.slice(0, 4).map(hh => ({ hh, n: usual(hh) }));
+  const pool = ahead.filter(hh => (hh + 1) * 60 < win[1]).map(hh => ({ hh, n: usual(hh) })); /* not the last hour before closing */
+  const best = pool.length ? pool.reduce((a, c) => c.n < a.n ? c : a) : null, nowBest = best && open && inside <= best.n;
+  const ppl = n => n ? '~' + pl(n, 'person', 'people') : 'almost empty';
+  const tip = !best ? '' : nowBest ? (Math.max(...pool.map(x => x.n)) - inside <= 2 ? h`<b class="w">Good time to come:</b> it usually stays this quiet today.` : h`<b class="w">Good time to come:</b> it usually gets busier later.`) : h`${open ? 'Quietest later today' : 'Quietest after opening'}: around <b class="w">${fMin(best.hh * 60)}</b> (${ppl(best.n)})`;
+  const opensAt = !open && win && mn < win[0] ? fMin(win[0]) : null;
+  const [w, tone] = LV[now];
+  return h`<section class="card live"><div class="row"><div class="lbl grow">${F.en} · right now</div>${open ? h`<span class="st ok">Open</span>` : ''}</div>
+    ${open ? h`<div class="lv"><i class="d ${tone}"></i>${w}</div>
+      <div class="small soft">${inside ? pl(inside, 'person', 'people') + ' training now' : 'Nobody training right now'}${win && win[1] - mn <= 60 ? ' · closes at ' + fMin(win[1]) : ''}</div>
+      <div class="gauge" role="img" aria-label="${w}: ${inside} of ${cap} people"><i class="${now === 0 ? 'ok' : ''}"></i><i class="${now === 1 ? 'warn' : ''}"></i><i class="${now === 2 ? 'bad' : ''}"></i><b style="left:${Math.min(97, Math.max(3, inside / cap * 100)).toFixed(1)}%"></b></div>
+      <div class="gauge-x">${LV.map(([t], i) => h`<span class="${i === now ? 'on' : ''}">${t}</span>`)}</div>`
+    : h`<div class="lv"><i class="d"></i>Closed</div><div class="small soft">${opensAt ? 'Opens today at ' + opensAt : 'See the hours in Account'}</div>`}
+    ${next.length ? h`<div class="later"><div class="lbl">${open ? 'Usually later today' : 'Usually after opening'}</div>
+      <div class="hrs" style="grid-template-columns:repeat(${next.length},1fr)">${next.map(x => h`<div class="${best && !nowBest && x.hh === best.hh ? 'best' : ''}"><span>${fMin(x.hh * 60)}</span><b><i class="d ${LV[lvOf(x.n / cap)][1]}"></i>${x.n}</b><small>${x.n === 1 ? 'person' : 'people'}</small></div>`)}</div>
+      ${tip ? h`<div class="small soft" style="margin-top:12px">${tip}</div>` : ''}</div>` : ''}</section>`;
 };
 
 const home = v => {
@@ -328,7 +343,7 @@ const home = v => {
     <section class="pass"><div class="pass-top"><img src="${IMG}mark-160.webp" alt="X2">${stChip(st)}</div>
       <div class="pass-mid"><button class="qr" data-act="qr" aria-label="Show my entry code"><div id="qr"></div><div class="qr-bar"><i id="qrbar"></i></div></button>
         <div class="pass-info grow"><div class="lbl">${planN(p)}</div>${sub && !['none', 'expired', 'used'].includes(st.k) ? h`<b class="big num">${left}</b><div class="small soft">${unit}${total ? h` <span class="mute">of ${total}</span>` : ''}</div><div class="tiny mute" style="margin-top:4px">${st.k === 'future' ? 'Starts ' + fDate(sub.s) : 'Until ' + fDate(sub.e, true)}</div>` : h`<b class="big">—</b><div class="small soft">${st.en}</div>`}</div></div>
-      <div class="pass-foot"><span class="num">#${me.no}</span><span>${floorN(me)}</span><span>Scan at the gate</span></div></section>
+      <div class="pass-foot"><span class="num">#${me.no}</span><span>${floorN(me)}</span><button class="pass-renew" data-act="renew"><span>${st.k === 'none' ? 'Get a plan' : 'Renew'}</span>${chev}</button></div></section>
     ${al.length ? h`<div class="stack" style="margin-top:12px">${al.map(alertRow)}</div>` : ''}
     ${nb || np ? h`<div class="sec"><div class="sec-h"><span class="lbl">Up next</span></div><div class="list">${nb ? row({ i: 'calendar', t: R.cls(nb.sl.c).en + (nb.x.st === 'wait' ? ' · waitlist' : ''), s: rel(nb.x.d) + ', ' + fMin(nb.sl.tm) + ' · ' + nb.sl.dur + ' min', act: 'mybk' }) : ''}${np ? row({ i: 'award', t: 'Personal training', s: fWhen(np.at) + ' · ' + coachN(np.coach), act: 'coach' }) : ''}</div></div>` : ''}
     <div class="sec">${liveCard()}</div>`);
